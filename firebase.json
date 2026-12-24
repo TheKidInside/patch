@@ -6,11 +6,12 @@
       "**/.*",
       "**/node_modules/**",
       "docs/**",
+      "tests/**",
       "*.md"
     ],
     "headers": [
       {
-        "source": "/sw.js",
+        "source": "**/*.@(html|js|css)",
         "headers": [
           { "key": "Cache-Control", "value": "no-cache" }
         ]

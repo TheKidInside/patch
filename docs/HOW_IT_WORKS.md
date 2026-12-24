@@ -180,3 +180,40 @@ Navigate `index.html` by function:
 **Golden rule:** it's one document per user — every write re-saves the whole thing and
 every snapshot replaces the whole thing. That simplicity is the design; don't reach for
 per-item docs unless the data outgrows it.
+
+---
+
+## Part 5 — The 13-week view (added 24 December 2026)
+
+**Files:** `thirteen-core.js` (rules, no DOM), `thirteen.js` (screens and saving), `thirteen.css`.
+`index.html` only mounts it, hands it the signed-in user, and adds it to backup/restore.
+
+**What it shows:** up to four 13-week goals. A day holds one must-do and two "if there is room"
+items; a finished item tied to a goal is one step. Phone opens on Today. PC opens on The line,
+with Dial, Squares and Goals.
+
+**Saved apart from habits:** `users/{uid}/thirteen/state`, plus `localStorage['thirteen-<uid>']`.
+Each save reads the cloud copy and merges inside one transaction, so a device never replaces
+records it has not seen. Everything read from storage, the cloud or a backup goes through `clean()`.
+Every record carries `u` (last changed). `merge()` keeps the newer record on each side, and a
+removal is a `gone` flag, so an old open tab cannot undo newer work. This is the opposite of the
+habit record, which is rewritten whole (Part 2.1).
+
+**Rules worth knowing**
+- Only today can be ticked. Past days are read-only; future days can be planned.
+- Typing saves without redrawing, so a button pressed straight after still gets its click.
+- A change from another device waits until you leave the field you are in.
+- The screen moves to the new day by itself (habits too: `rollDay()` in `index.html`).
+
+**One thing to check after deploying:** the line at the bottom of the view. If it says
+"Not syncing (permission-denied)", the Firestore rules do not allow the new path. In the Firebase
+console, under Firestore, Rules, add this next to the existing `users/{userId}` rule:
+
+```
+match /users/{userId}/thirteen/{docId} {
+  allow read, write: if request.auth != null && request.auth.uid == userId;
+}
+```
+
+**Tests:** `node --test tests/core.test.mjs` (rules) and `node tests/ui.mjs` (the real page in
+headless Edge with a stand-in for Firebase; add `shots` for screenshots in `tests/.out`).

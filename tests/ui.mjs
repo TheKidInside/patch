@@ -1,0 +1,54 @@
+// node tests/ui.mjs            drives the real index.html in headless Edge with a stand-in for Firebase
+// node tests/ui.mjs shots      also saves screenshots to tests/.out
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const app = path.join(here, '..');
+const out = path.join(here, '.out');
+fs.mkdirSync(out, { recursive: true });
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+
+let html = fs.readFileSync(path.join(app, 'index.html'), 'utf8')
+  .replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/firebase-(app|firestore|auth)\.js/g, '/tests/stub.js')
+  .replace('<meta charset="UTF-8">', '<meta charset="UTF-8"><script src="/tests/clock.js"></script>')
+  .replace("navigator.serviceWorker.register('sw.js')", 'Promise.resolve()')
+  .replace('</body>', '<script type="module" src="/tests/drive.js"></script></body>');
+
+const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent(req.url.split('?')[0]);
+  if (url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(html); }
+  const file = path.join(app, url);
+  if (!file.startsWith(app) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
+  res.end(fs.readFileSync(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}/`;
+
+const edge = (args) => new Promise((resolve, reject) => execFile(EDGE,
+  ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${path.join(out, 'profile-' + Math.random().toString(36).slice(2))}`, '--virtual-time-budget=15000', ...args],
+  { maxBuffer: 20e6, timeout: 90000 }, (e, stdout) => (e ? reject(e) : resolve(stdout))));
+
+let failed = 0;
+for (const [name, size] of [['desk', '1360,1000'], ['phone', '500,900']]) {
+  const dom = await edge([`--window-size=${size}`, '--dump-dom', `${base}?run=${name}`]);
+  const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
+  const text = m ? m[1].replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&') : 'FAIL the driver never finished';
+  console.log(`\n[${name}]\n${text}`);
+  failed += (text.match(/^FAIL/gm) || []).length;
+}
+if (process.argv[2] === 'shots') {
+  for (const [shot, size] of [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900']]) {
+    await edge([`--window-size=${size}`, `--screenshot=${path.join(out, shot + '.png')}`, `${base}?shot=${shot}`]);
+  }
+  console.log('\nscreenshots in ' + out);
+}
+server.close();
+for (const d of fs.readdirSync(out)) if (d.startsWith('profile-')) fs.rmSync(path.join(out, d), { recursive: true, force: true, maxRetries: 3 });
+console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
+process.exit(failed ? 1 : 0);

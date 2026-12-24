@@ -1,9 +1,9 @@
-const CACHE = 'habits-v8';
-const ASSETS = ['./index.html', './manifest.json', './icon.svg'];
+const CACHE = 'habits-v9';
+const ASSETS = ['./index.html', './manifest.json', './icon.svg', './thirteen.js', './thirteen-core.js', './thirteen.css'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(ASSETS))
+    caches.open(CACHE).then(c => c.addAll(ASSETS.map(a => new Request(a, { cache: 'reload' }))))
   );
   self.skipWaiting();
 });
@@ -22,10 +22,11 @@ self.addEventListener('fetch', e => {
   // through /__/auth/*, and serving a cached page there kills the round trip.
   if (new URL(e.request.url).pathname.startsWith('/__/')) return;
 
-  if (e.request.destination === 'document') {
-    // Network-first for HTML — always try to get fresh content
+  const code = /\.(js|css)$/.test(new URL(e.request.url).pathname) && new URL(e.request.url).origin === location.origin;
+  if (e.request.destination === 'document' || code) {
+    // Network-first for HTML and our own code, so the page and its scripts never drift apart
     e.respondWith(
-      fetch(e.request).catch(() => caches.match(e.request))
+      (code ? fetch(e.request.url, { cache: 'no-cache' }) : fetch(e.request)).catch(() => caches.match(e.request))
     );
   } else {
     // Cache-first for other assets

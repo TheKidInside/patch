@@ -8,7 +8,7 @@
 .t13 p { margin: 0; }
 .t13 button, .t13 input, .t13 select, .t13-tabs button { font: inherit; color: inherit; }
 .t13 button, .t13-tabs button { cursor: pointer; }
-.t13 button:focus-visible, .t13 input:focus-visible, .t13 select:focus-visible, .t13-tabs button:focus-visible { outline: 3px solid #58a6ff; outline-offset: 2px; }
+.t13 button:focus-visible, .t13 input:focus-visible, .t13 textarea:focus-visible, .t13 select:focus-visible, .t13-tabs button:focus-visible { outline: 3px solid #58a6ff; outline-offset: 2px; }
 .t13 button { border: 1px solid var(--edge); border-radius: 8px; background: transparent; min-height: 44px; padding: 0 14px; }
 .t13 input, .t13 select { min-height: 44px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); padding: 0 10px; min-width: 0; font-size: 16px; }
 .t13 .t13-muted, .t13 small { color: var(--mut); font-size: 13px; }
@@ -22,8 +22,10 @@
 /* day card */
 .t13-day { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .t13-item { display: flex; flex-direction: column; gap: 6px; }
-.t13 .t13-item input.t13-text { width: 100%; }
-.t13 .t13-item.must input.t13-text { font-size: 22px; font-weight: 700; min-height: 52px; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; padding: 0; }
+.t13 .t13-item textarea.t13-text { display: block; width: 100%; min-height: 44px; resize: none; overflow: hidden; font: inherit; font-size: 16px; line-height: 1.35; color: inherit; background: var(--bg); border: 1px solid var(--edge); border-radius: 8px; padding: 10px; }
+.t13 .t13-item.must textarea.t13-text { font-size: 22px; font-weight: 700; min-height: 52px; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; padding: 10px 0; }
+.t13 .t13-warn { font-size: 13px; font-weight: 700; color: #b45309; }
+#view-t13 .t13-dark .t13-warn, #view-t13 .t13-phone .t13-day.big .t13-warn { color: #f2b134; }
 .t13-item-row { display: flex; gap: 8px; }
 .t13-item-row select { flex: 1; }
 .t13 .t13-done { min-width: 92px; font-weight: 700; }
@@ -38,7 +40,7 @@
 .t13-park input { flex: 1; }
 .t13-park ul, .t13-duties { list-style: none; margin: 0; padding: 0; }
 .t13-park li, .t13-duties li { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--edge); padding: 4px 0; overflow-wrap: anywhere; }
-.t13 .t13-park li button, .t13 .t13-duties li button { min-height: 36px; font-size: 13px; color: var(--mut); }
+.t13 .t13-park li button, .t13 .t13-duties li button { min-height: 40px; font-size: 13px; color: var(--mut); }
 .t13 .t13-row { display: flex; align-items: center; gap: 12px; text-align: left; border: 0; background: var(--soft); }
 .t13-row b { width: 70px; flex: none; white-space: nowrap; }
 .t13-week h2 { font-size: 16px; }
@@ -66,7 +68,7 @@
 
 /* line map */
 .t13-map { overflow-x: auto; }
-.t13-map svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.t13-map svg { display: block; width: 100%; height: auto; }
 .t13-map .track, .t13-map .ridden { fill: none; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
 .t13-map .track { stroke: #d5d8de; }
 .t13-map .ridden { stroke: #0b4fd6; }
@@ -79,6 +81,11 @@
 .t13-map .pin { fill: #d7261e; }
 .t13-map .me { fill: #d7261e; stroke: #fff; stroke-width: 4; }
 .t13-map .pin-t { font-size: 17px; font-weight: 700; fill: #fff; }
+/* the drawing shrinks to fit, so its lettering grows to stay readable */
+@media (max-width: 1279px) {
+  .t13-map .stn-n, .t13-map .pin-t { font-size: 24px; }
+  .t13-map .stn-s { font-size: 22px; }
+}
 
 /* dial */
 .t13-dialbox svg { display: block; width: 100%; max-height: 78vh; height: auto; }
@@ -106,7 +113,7 @@
 .t13-dark .sq.away { background: #4a3a12; }
 .t13-dark .sq.duty { background: #d29922; }
 .t13-graph { border: 1px solid var(--edge); border-radius: 8px; padding: 16px; overflow-x: auto; }
-.t13-months, .t13-lane { display: flex; align-items: center; width: 100%; min-width: 760px; }
+.t13-months, .t13-lane { display: flex; align-items: center; width: 100%; }
 .t13-lane { margin-top: 6px; }
 .t13-months > span, .t13-lane > span { width: 112px; flex: none; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t13-months > div, .t13-lane > div { display: flex; gap: 3px; flex: 1; min-width: 0; max-width: 1180px; }
@@ -115,6 +122,14 @@
 .t13 .t13-lane button.sq { min-height: 0; padding: 0; border: 0; border-radius: 2px; flex: 1; min-width: 0; width: auto; height: auto; aspect-ratio: 1; }
 .t13 .t13-lane button.sq.now { box-shadow: 0 0 0 2px #58a6ff; }
 .t13 .t13-lane button.sq.sel { box-shadow: 0 0 0 2px var(--fg); }
+.t13 .t13-wrapnote { display: none; font-size: 12px; color: var(--mut); }
+/* below this width 91 days in one row are too small to hit: seven weeks to a row instead */
+@media screen and (max-width: 1599px) {
+  .t13 .t13-wrapnote { display: block; }
+  .t13-months { display: none; }
+  .t13-lane { margin-top: 14px; }
+  .t13-lane > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px 6px; }
+}
 .t13-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px !important; font-size: 12px; color: var(--mut); }
 .t13-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 .t13-card { border: 1px solid var(--edge); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -138,10 +153,12 @@
 .t13-progress { display: flex; flex-direction: column; gap: 10px; border-top: 2px solid var(--fg); padding-top: 12px; }
 .t13-last { display: flex; align-items: center; gap: 8px; }
 .t13-last > span { width: 68px; flex: none; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.t13-last > div { display: flex; gap: 3px; }
-.t13-last .sq { width: 15px; height: 15px; border-radius: 3px; }
+.t13-last > div { display: flex; gap: 3px; flex: 1; min-width: 0; }
+.t13-last .sq { flex: 1; min-width: 0; max-width: 15px; width: auto; height: auto; aspect-ratio: 1; border-radius: 3px; }
 .t13-last .sq.later { background: #e6e8eb; box-shadow: none; }
 .t13-setup { padding-bottom: 40px; }
+.t13-phone .t13-coming div { display: flex; justify-content: space-between; gap: 12px; background: var(--soft); border-radius: 8px; padding: 10px 14px; }
+.t13-phone .t13-coming em { font-style: normal; font-size: 14px; font-weight: 600; white-space: nowrap; }
 
 /* paper: the squares sheet for the wall */
 @media print {

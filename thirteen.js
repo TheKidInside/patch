@@ -102,20 +102,25 @@ function dayCard(key, big) {
   const items = T.dayItems(state, key), goals = T.goalList(state);
   const carry = isToday ? T.carryOver(state, today) : null;
   const label = isToday ? "Today's one must-do" : (past ? 'What moved on ' : 'The one must-do for ') + fmt(key, { weekday: 'long', day: 'numeric', month: 'long' });
+  const counting = isToday && T.inCycle(state, key);
+  const note = !isToday || counting ? '' : today < state.settings.start
+    ? `Practice days. Steps start counting on ${fmt(state.settings.start, { weekday: 'long', day: 'numeric', month: 'long' })}.`
+    : 'This cycle has finished. Ticks no longer count.';
   const row = (it, i) => {
     const name = i ? `If there is room ${i}` : 'Must-do';
     if (past) return it.t ? `<div class="t13-past">${it.done ? 'Done: ' : 'Not done: '}${esc(it.t)}</div>` : '';
     return `<div class="t13-item${i ? '' : ' must'}">
-      <input type="text" class="t13-text" data-k="text-${i}" data-input="text" data-i="${i}" data-day="${key}" value="${esc(it.t)}" placeholder="${i ? 'If there is room' : 'One must-do'}" aria-label="${name}" maxlength="200">
+      <textarea rows="1" class="t13-text" data-k="text-${i}" data-input="text" data-i="${i}" data-day="${key}" placeholder="${i ? 'If there is room' : 'One must-do'}" aria-label="${name}" maxlength="200">${esc(it.t)}</textarea>
       <div class="t13-item-row">
         <select data-k="goal-${i}" data-change="goal" data-i="${i}" data-day="${key}" aria-label="Goal for ${name}">${goalOptions(goals, it.g)}</select>
         ${isToday ? `<button type="button" class="t13-done" data-k="done-${i}" data-act="done" data-i="${i}" data-day="${key}" aria-pressed="${it.done}">${it.done ? 'Done ✓' : 'Done'}</button>` : ''}
-      </div></div>`;
+      </div>${counting && goals.length && it.done && !goals.some((g) => g.id === it.g) ? '<p class="t13-warn">Not counted: pick a goal</p>' : ''}</div>`;
   };
   const body = items.map(row).join('');
   return `<section class="t13-day${big ? ' big' : ''}">
     <p class="t13-muted">${label}</p>
     ${carry ? `<button type="button" class="t13-carry" data-act="carry">Carry over: ${esc(carry.t)}</button>` : ''}
+    ${note ? `<p class="t13-muted">${note}</p>` : ''}
     ${body || '<p>Nothing was written.</p>'}
     ${isToday && !goals.length ? '<p class="t13-muted">Add your goals so finished items count.</p>' : ''}
     ${isToday ? '' : '<button type="button" class="t13-btn" data-act="today">Back to today</button>'}
@@ -153,6 +158,7 @@ function phoneHome(p, today) {
     ${restartNote(today)}
     ${dayCard(today, true)}
     ${p.goals.length ? `<section class="t13-progress"><div class="t13-between"><b>${p.done} of ${p.target} steps</b><span>${T.paceText(p)}</span></div>${rows}<p class="t13-muted">The last 14 days</p></section>` : ''}
+    ${comingUp(today, true)}
     <button type="button" class="t13-btn outline" data-act="tab" data-tab="setup">${p.goals.length ? 'Goals and dates' : 'Add your goals'}</button>
     ${parkedBlock()}
     <p class="t13-sync">${esc(syncNote)}</p>
@@ -229,30 +235,34 @@ function dialMap(p, today, sel) {
 // ── PC: Squares ──
 function squares(p, today, sel) {
   const duty = T.duties(state), byDate = new Set(duty.map((d) => d.date));
-  const lane = (name, note, cls) => `<div class="t13-lane"><span><b>${esc(name)}</b> <small>${note}</small></span><div>${
+  const end = T.keyAt(state, T.DAYS - 1);
+  const cursor = sel < state.settings.start ? state.settings.start : sel > end ? end : sel;
+  const lane = (name, note, cls, n) => `<div class="t13-lane"><span><b>${esc(name)}</b> <small>${note}</small></span><div>${
     Array.from({ length: 13 }, (_, w) => `<div>${Array.from({ length: 7 }, (_, k) => {
       const key = T.keyAt(state, w * 7 + k);
       const label = `${name}, ${fmt(key, { weekday: 'long', day: 'numeric', month: 'long' })}`;
-      return `<button type="button" tabindex="${key === sel ? 0 : -1}" class="sq ${cls(key)}${key === sel ? ' sel' : ''}${key === today ? ' now' : ''}" data-act="pick" data-day="${key}" title="${esc(label)}" aria-label="${esc(label)}"></button>`;
+      return `<button type="button" tabindex="${key === cursor ? 0 : -1}" data-k="sq-${n}-${key}" data-lane="${n}" class="sq ${cls(key)}${key === sel ? ' sel' : ''}${key === today ? ' now' : ''}" data-act="pick" data-day="${key}" title="${esc(label)}" aria-label="${esc(label)}"></button>`;
     }).join('')}</div>`).join('')
   }</div></div>`;
   const months = Array.from({ length: 13 }, (_, w) => { const m = fmt(T.keyAt(state, w * 7), { month: 'short' }); return `<span>${w === 0 || m !== fmt(T.keyAt(state, (w - 1) * 7), { month: 'short' }) ? m : ''}</span>`; }).join('');
-  const lanes = p.goals.map((g) => lane(g.name, `${T.stepsFor(state, g.id, today)}/${g.total}`, (key) => squareColor(T.stepsOn(state, key, g.id), key, today))).join('')
-    + lane('Duties', '', (key) => (byDate.has(key) ? 'duty' : squareColor(0, key, today)));
+  const lanes = p.goals.map((g, n) => lane(g.name, `${T.stepsFor(state, g.id, today)}/${g.total}`, (key) => squareColor(T.stepsOn(state, key, g.id), key, today), n)).join('')
+    + lane('Duties', '', (key) => (byDate.has(key) ? 'duty' : squareColor(0, key, today)), p.goals.length);
   const cards = p.goals.map((g) => {
     const n = T.stepsFor(state, g.id, today);
     return `<section class="t13-card"><div class="t13-between"><small>${esc(g.name)}</small><small>${n} of ${g.total} steps</small></div><h2>${esc(g.title)}</h2><div class="bar"><div style="width:${Math.min(100, Math.round((n / g.total) * 100))}%;background:${g.color}"></div></div></section>`;
   }).join('');
-  return `<section class="t13-graph"><div class="t13-months"><span></span><div>${months}</div></div>${lanes}
+  return `<section class="t13-graph"><p class="t13-wrapnote">Top row: weeks 1 to 7. Bottom row: weeks 8 to 13.</p><div class="t13-months"><span></span><div>${months}</div></div>${lanes}
     <p class="t13-key"><i class="sq miss"></i>Nothing moved <i class="sq one"></i>One step <i class="sq two"></i>Two or more <i class="sq duty"></i>Duty <i class="sq away"></i>Vacation</p></section>
     <div class="t13-cards">${cards}</div>`;
 }
 
-function comingUp(today) {
+// The phone has no day picker, so its rows are plain text.
+function comingUp(today, plain) {
   const next = T.duties(state).filter((d) => d.date >= today).slice(0, 3);
   return `<section class="t13-coming"><h2>Coming up</h2>${next.map((d) => {
     const n = T.diffDays(today, d.date);
-    return `<button type="button" class="t13-row" data-act="pick" data-day="${d.date}"><span>${esc(d.title)}</span><em>${n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`}</em></button>`;
+    const row = `<span>${esc(d.title)}</span><em>${n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`}</em>`;
+    return plain ? `<div>${row}</div>` : `<button type="button" class="t13-row" data-act="pick" data-day="${d.date}">${row}</button>`;
   }).join('') || '<p class="t13-muted">Nothing plotted.</p>'}</section>`;
 }
 
@@ -311,12 +321,36 @@ function deskHome(p, today, sel) {
     <div class="t13-three">${dayCard(sel, true)}${weekRows(today, sel)}<div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
 }
 
+// Text lines grow with what is in them, so a long must-do stays readable.
+function fitText() {
+  root.querySelectorAll('textarea.t13-text').forEach((el) => {
+    el.style.height = 'auto';
+    if (el.scrollHeight) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  });
+}
+
+// Arrows walk the squares: left and right by day, page keys by week, up and down by row.
+function squareKey(e) {
+  const sq = e.target.closest('.t13-lane button.sq');
+  if (!sq || e.altKey || e.ctrlKey || e.metaKey) return;
+  const step = { ArrowLeft: -1, ArrowRight: 1, PageUp: -7, PageDown: 7, Home: -T.DAYS, End: T.DAYS }[e.key];
+  const row = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (!step && !row) return;
+  e.preventDefault();
+  const i = Math.min(T.DAYS - 1, Math.max(0, T.dayIndex(state, sq.dataset.day) + (step || 0)));
+  const last = root.querySelectorAll('.t13-lane').length - 1;
+  const lane = Math.min(last, Math.max(0, +sq.dataset.lane + (row || 0)));
+  selected = T.keyAt(state, i);
+  render();
+  root.querySelector(`[data-k="sq-${lane}-${selected}"]`)?.focus();
+}
+
 // ── render ──
 export function render(fromSync) {
   if (!root) return;
   const active = root.contains(document.activeElement) ? document.activeElement : null;
   // Do not rebuild under someone's fingers when the change came from another device.
-  if (fromSync && active && /^(INPUT|SELECT)$/.test(active.tagName)) { stale = true; return; }
+  if (fromSync && active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) { stale = true; return; }
   stale = false;
   const focus = active?.dataset?.k;
   const today = todayKey();
@@ -324,6 +358,7 @@ export function render(fromSync) {
   shownToday = today;
   const p = T.progress(state, today);
   root.innerHTML = DESK.matches ? deskHome(p, today, selected || today) : tab === 'setup' ? setupView() : phoneHome(p, today);
+  fitText();
   if (focus) root.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
 }
 
@@ -393,9 +428,18 @@ export function mount(el) {
   root.addEventListener('input', (e) => {
     const t = e.target.closest('[data-input="text"]');
     if (!t) return;
+    if (/[\r\n]/.test(t.value)) t.value = t.value.replace(/[\r\n]+/g, ' ');
+    fitText();
     T.setItem(state, t.dataset.day, +t.dataset.i, { t: t.value }, Date.now());
     save();
   });
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('textarea.t13-text')) e.preventDefault();
+    else squareKey(e);
+  });
+  // Refit when the view is first shown or its width changes.
+  let width = 0;
+  new ResizeObserver(() => { if (root.clientWidth !== width) { width = root.clientWidth; fitText(); } }).observe(root);
   root.addEventListener('change', (e) => {
     const t = e.target.closest('[data-change="goal"]');
     if (!t) return;

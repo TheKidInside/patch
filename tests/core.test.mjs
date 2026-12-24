@@ -93,3 +93,12 @@ test('restart note counts quiet days but not vacation, and carry over offers onl
   T.setItem(s, '2027-01-07', 0, { done: true }, 3);
   assert.equal(T.carryOver(s, '2027-01-08'), null);
 });
+
+test('a tick outside the 13 weeks counts nowhere', () => {
+  const s = T.emptyState();
+  s.goals.a = { id: 'a', name: 'A', title: 'A', total: 5, order: 1, u: 1 };
+  for (const key of [T.addDays(s.settings.start, -1), s.settings.start, T.addDays(s.settings.start, T.DAYS)]) T.setItem(s, key, 0, { t: 'x', g: 'a', done: true }, 1);
+  assert.equal(T.stepsOn(s, T.addDays(s.settings.start, -1), 'a'), 0);
+  assert.equal(T.stepsOn(s, s.settings.start, 'a'), 1);
+  assert.equal(T.stepsOn(s, T.addDays(s.settings.start, T.DAYS)), 0);
+});

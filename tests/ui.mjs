@@ -31,7 +31,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
 const edge = (args) => new Promise((resolve, reject) => execFile(EDGE,
-  ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${path.join(out, 'profile-' + Math.random().toString(36).slice(2))}`, '--virtual-time-budget=15000', ...args],
+  ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${path.join(out, 'profile-' + Math.random().toString(36).slice(2))}`, '--virtual-time-budget=40000', ...args],
   { maxBuffer: 20e6, timeout: 90000 }, (e, stdout) => (e ? reject(e) : resolve(stdout))));
 
 let failed = 0;

@@ -58,7 +58,10 @@ export function setItem(state, key, i, patch, now) {
 }
 
 // ── counting: a finished item tied to a live goal is one step ──
+export const inCycle = (state, key) => { const i = dayIndex(state, key); return i >= 0 && i < DAYS; };
+// Days outside the cycle never count, so no view can show a step the total leaves out.
 export function stepsOn(state, key, goalId) {
+  if (!inCycle(state, key)) return 0;
   const items = state.days[key]?.items || [];
   return items.filter((it) => it.done && it.g && (goalId ? it.g === goalId : state.goals[it.g] && !state.goals[it.g].gone)).length;
 }

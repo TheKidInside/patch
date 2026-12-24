@@ -1002,6 +1002,13 @@
     body * { overscroll-behavior: none; }  /* every inner scroller: no bounce, no scroll chaining */
     .today-scroll, .cal-scroll-area, .settings-scroll, .journal-scroll, .record-area, .workout-scroll, .modal-body, .login { touch-action: pan-y; overflow-x: clip; }
     .chips, .mgrid-wrap { touch-action: pan-x pan-y; }
+
+    /* phones: bigger things to tap */
+    @media (max-width: 1023px) {
+      .chip, .cat-tab, .snk-pass { min-height: 40px; }
+      .stp-btn { height: 40px; }
+      .del-btn { width: 40px; height: 40px; }
+    }
   </style>
   <link rel="stylesheet" href="thirteen.css">
   <style>

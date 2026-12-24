@@ -36,6 +36,7 @@ async function run(mode) {
   check('a fifth goal has no form', view().querySelectorAll('form[data-form="goal"]').length === 4);
   press('[data-act="tab"][data-tab="line"]');
   if (mode === 'phone') check('phone shows Today, not the map', !!$('.t13-phone') && !$('.t13-map'));
+  if (mode === 'phone') check('phone lists what is coming up', /Coming up/.test(text()) && /Draft report/.test(text()));
   else check('PC shows The line', !!$('.t13-map svg'));
 
   type($('[data-k="text-0"]'), 'Send the trend page');
@@ -58,6 +59,12 @@ async function run(mode) {
   press('[data-act="unpark"]'); await settle();
   check('idea removed', !/Phone widget/.test(text()));
 
+  choose($('[data-k="goal-0"]'), ''); await settle();
+  check('a tick with no goal says it is not counted', /Not counted: pick a goal/.test(text()));
+  choose($('[data-k="goal-0"]'), goalId('Work')); await settle();
+  check('the warning goes once a goal is picked', !/Not counted/.test(text()));
+  check('long text lines can wrap', $('[data-k="text-0"]').tagName === 'TEXTAREA');
+
   if (mode === 'desk') {
     press('[data-tab="dial"]');
     check('dial draws 91 marks for each of 4 goals', view().querySelectorAll('.ticks path').length === 364);
@@ -66,6 +73,11 @@ async function run(mode) {
     check('today square is lit', !!$('.t13-lane button.one[data-day="2027-01-21"]'));
     press('.t13-lane button[data-day="2027-01-19"]');
     check('a past day is read only', !$('[data-act="done"]') && !!$('[data-act="today"]'));
+    const sq = $('.t13-lane button[data-lane="0"][data-day="2027-01-19"]');
+    sq.focus();
+    const hit = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    hit('ArrowLeft'); hit('ArrowDown');
+    check('arrow keys walk the squares', document.activeElement.dataset.k === 'sq-1-2027-01-18', document.activeElement.dataset.k);
     press('[data-act="today"]');
     check('back to today', !!$('[data-act="done"]'));
     press('.t13-week [data-act="week"][data-n="7"]');

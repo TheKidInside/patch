@@ -250,6 +250,14 @@ Think of the login screen as a receptionist. While Google is still confirming yo
 
 `help.js` holds the text behind every ? button. Change a control, change its line there.
 
+## The Year view and energy cost
+
+Think of each weekday as a tall glass, and each commitment as something poured into it every week. Plan > Year draws seven columns (weekdays) by 53 rows (weeks). A band is as wide as the share of one day's energy it takes, so a weekly commitment fills its column from January to December and the white space is what is left.
+
+- **Saved:** two optional fields on a duty, `cost` (1 to 100) and `why`. `clean()` drops a cost that is not a number above zero.
+- **Worked out:** `yearLoad(state, year)` in `thirteen-core.js` reuses `rounds()`, so skipped and moved rounds are right without extra code. Weekday figures are averages over the whole year.
+- **No cost yet:** drawn as a thin striped band and left out of every percentage, never guessed.
+
 ## Plan has its own page
 
 Think of two doors into one room. The 13 weeks and Plan buttons both open `#view-t13`; `go('plan')` calls `Thirteen.openPlan()` and `go('t13')` calls `home()`. They share one record, so nothing is saved twice. On the PC the grid and the form scroll separately, and `render()` puts both scroll positions back after a redraw.
@@ -257,3 +265,15 @@ Think of two doors into one room. The 13 weeks and Plan buttons both open `#view
 ## Who may read what
 
 `firestore.rules` is the source for the Firestore rules. Publish with `firebase deploy --only firestore:rules`. Each signed-in person can reach only their own `users/{uid}` record and the 13-week record under it. The `inviteCodes` and `sharedBabies` blocks are leftovers from the baby app and are open to any signed-in person; Patch does not use them.
+
+### The nightly check (27 December 2026)
+
+A dashboard, not a passenger: a few taps every night, and a question only when a number calls for one.
+
+- **Files:** `check-core.js` holds the rules (no DOM, tested in `tests/check-core.test.mjs`). `check.js` draws three full screens (the check, the two-minute timer, the numbers). `thirteen.js` still owns the data and hands `check.js` what it needs through `createCheck({...})`.
+- **Data:** `checks['YYYY-MM-DD'] = { s, n, sure, fix, j, u }`: started, drifts (3 means 3 or more), how sure about tomorrow, tonight's barrier, and the must-do the check wrote. Tomorrow's must-do, time and first move (`f`) are written on tomorrow's day line, so nothing is stored twice.
+- **Two devices:** only answers tapped on this screen are saved; the rest follow the record, so an open check never undoes a newer edit. A must-do you had already written for tomorrow moves to a free line, or to the parking box.
+- **One question at most:** `signal()` returns `stuck` (two days running not started), `unsure` (under 7), `drift` (3+), or nothing. A blank night is not a "no".
+- **The night ends at 4 am:** `checkDay()` gives the day before until then.
+- **The timer** stores its end time, so a locked phone or a redraw does not stretch the two minutes. Pressing Start records "started".
+- **The numbers** name a pattern only with three or more days on both sides and a gap of 40 points.

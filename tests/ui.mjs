@@ -35,8 +35,8 @@ const edge = (args) => new Promise((resolve, reject) => execFile(EDGE,
   { maxBuffer: 20e6, timeout: 90000 }, (e, stdout) => (e ? reject(e) : resolve(stdout))));
 
 let failed = 0;
-const runs = [['desk', '1360,1000'], ['phone', '500,900']];
-const shots = [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['plan', '1360,768'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900'], ['table', '1360,1100'], ['phoneplan', '500,1900'], ['phonetable', '500,2400'], ['blankplan', '1500,1500'], ['blanktable', '1360,1100'], ['editplan', '1360,1500']];
+const runs = [['desk', '1360,1000'], ['phone', '500,900'], ['check-desk', '1360,1000'], ['check-phone', '500,900'], ['check-late', '500,900']];
+const shots = [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['plan', '1360,768'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900'], ['table', '1360,1100'], ['phoneplan', '500,1900'], ['phonetable', '500,2400'], ['blankplan', '1500,1500'], ['blanktable', '1360,1100'], ['editplan', '1360,1500'], ['year', '1360,1400'], ['yearedit', '1360,900'], ['phoneyear', '500,1700'], ['check-home', '500,900'], ['check-ask', '500,900'], ['check-why', '500,900'], ['check-night', '500,900'], ['check-start', '500,900'], ['check-numbers', '500,900'], ['check-ask-pc', '1360,1000'], ['check-line-pc', '1360,1000']];
 const jobs = runs.map(([name, size]) => async () => {
   const dom = await edge([`--window-size=${size}`, '--dump-dom', `${base}?run=${name}`]);
   const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
@@ -46,7 +46,7 @@ const jobs = runs.map(([name, size]) => async () => {
 });
 if (process.argv[2] === 'shots') {
   for (const [shot, size] of shots) jobs.push(() => edge([`--window-size=${size}`, `--screenshot=${path.join(out, shot + '.png')}`, `${base}?shot=${shot}`]));
-  for (const shot of ['plan', 'squares', 'table', 'blankplan', 'blanktable']) jobs.push(() => edge([`--print-to-pdf=${path.join(out, shot + '.pdf')}`, '--no-pdf-header-footer', '--window-size=1500,1500', `${base}?shot=${shot}`]));
+  for (const shot of ['plan', 'squares', 'table', 'blankplan', 'blanktable', 'year']) jobs.push(() => edge([`--print-to-pdf=${path.join(out, shot + '.pdf')}`, '--no-pdf-header-footer', '--window-size=1500,1500', `${base}?shot=${shot}`]));
 }
 // Each job has its own browser profile, so three can run side by side.
 await Promise.all([0, 1, 2].map(async () => { for (let job; (job = jobs.shift());) await job(); }));

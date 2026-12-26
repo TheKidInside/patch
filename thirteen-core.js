@@ -1,8 +1,9 @@
 // Thirteen: pure logic for the 13-week views. No DOM, no Firebase, so node can test it.
 //
-// State: { v, goals:{id:goal}, days:{'YYYY-MM-DD':{items:[{t,g,done, w,at}],u}}, parked:{id:{t,u,gone}},
+// State: { v, goals:{id:goal}, days:{'YYYY-MM-DD':{items:[{t,g,done, w,at,f}],u}}, parked:{id:{t,u,gone}},
 //          years:{'YYYY':{t,u}}, tactics:{id:{w:sunday,t,g,u,gone}}, drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u}},
-//          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,prep:[{t,n}],ex:{original:''|movedTo}}},
+//          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,cost:1-100,why,prep:[{t,n}],ex:{original:''|movedTo}}},
+//          checks:{'YYYY-MM-DD':{s,n,sure,fix,j,u}} (the nightly check, see check-core.js),
 //          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}}, settings:{start,awayFrom,awayTo,u} }
 // Every record carries `u` (when it last changed). Two copies merge record by record, newest wins,
 // so a tab that has been open for a week cannot wipe what another device saved since.
@@ -14,7 +15,7 @@ export const MAX_GOALS = 4;
 export const GOAL_COLORS = ['#58A6FF', '#F2B134', '#BC8CFF', '#FF8FAB'];
 
 export function emptyState() {
-  return { v: 1, goals: {}, days: {}, parked: {}, duties: {}, years: {}, tactics: {}, drives: {}, marks: {}, levels: {}, settings: { start: DEFAULT_START, awayFrom: '', awayTo: '', u: 0 } };
+  return { v: 1, goals: {}, days: {}, parked: {}, duties: {}, years: {}, tactics: {}, drives: {}, marks: {}, checks: {}, levels: {}, settings: { start: DEFAULT_START, awayFrom: '', awayTo: '', u: 0 } };
 }
 
 // ── dates (local calendar days, never UTC) ──
@@ -51,7 +52,7 @@ export const parkedList = (state) => Object.entries(state.parked).filter(([, p])
 
 export function dayItems(state, key) {
   const saved = state.days[key]?.items || [];
-  return [0, 1, 2].map((i) => ({ t: saved[i]?.t || '', g: saved[i]?.g || '', done: !!saved[i]?.done, w: saved[i]?.w || '', at: saved[i]?.at || '', u: saved[i]?.u || 0 }));
+  return [0, 1, 2].map((i) => ({ t: saved[i]?.t || '', g: saved[i]?.g || '', done: !!saved[i]?.done, w: saved[i]?.w || '', at: saved[i]?.at || '', f: saved[i]?.f || '', u: saved[i]?.u || 0 }));
 }
 // A line keeps its tactic while it still shares a main word with it. Rewritten into something else, it lets go.
 function sameJob(a, b) {
@@ -61,8 +62,11 @@ function sameJob(a, b) {
 }
 export function setItem(state, key, i, patch, now) {
   const items = dayItems(state, key);
+  const before = items[i].t;
   items[i] = { ...items[i], ...patch, u: now };
-  if (!items[i].t.trim()) { items[i].done = false; items[i].w = ''; }
+  // A first move belongs to its job.
+  if (patch.t !== undefined && patch.f === undefined && !sameJob(items[i].t, before)) items[i].f = '';
+  if (!items[i].t.trim()) { items[i].done = false; items[i].w = ''; items[i].f = ''; }
   const tactic = state.tactics[items[i].w];
   if (tactic && patch.t !== undefined && !sameJob(items[i].t, tactic.t)) items[i].w = '';
   state.days[key] = { items, u: now };
@@ -224,6 +228,7 @@ export const AREAS = {
   build: { name: 'Build', tag: 'Bu', color: '#F2B134' },
 };
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WEEKLY = ['weekdays', 'week', 'week2', 'week4'];
 const MAX_EXCEPTIONS = 60;
 
@@ -330,6 +335,40 @@ export function duties(state, from, to) {
   return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : RANK[x.kind] - RANK[y.kind] || (x.time || '').localeCompare(y.time || '')));
 }
 
+// ── energy: what a commitment takes out of one day, as a share of that day ──
+export const COSTS = [
+  { n: 10, upTo: 15, name: 'Light', text: 'You barely notice it. The rest of the day stays as it was.' },
+  { n: 25, upTo: 35, name: 'Steady', text: 'A clear part of the day, with plenty left for other work.' },
+  { n: 50, upTo: 65, name: 'Heavy', text: 'Half the day’s energy. Room for one other big thing.' },
+  { n: 80, upTo: 100, name: 'Draining', text: 'Little is left after it. Keep the rest of that day light.' },
+];
+export const costLevel = (n) => (n >= 1 ? COSTS.find((c) => n <= c.upTo) || COSTS[3] : null);
+// One calendar year of whatever repeats, is a commitment, or has a cost. Preparation is not counted.
+// The most frequent come first on every day, so a weekly one keeps its place all the way down its column.
+export function yearLoad(state, year, keep = () => true) {
+  const from = `${year}-01-01`, to = `${year}-12-31`, often = [...Object.keys(REPEATS).slice(1), ''], days = {}, list = [];
+  for (const [id, d] of Object.entries(state.duties)) {
+    if (d.gone || !(d.repeat || d.kind === 'commitment' || d.cost) || !keep(d)) continue;
+    const span = d.end ? diffDays(d.date, d.end) : 0;
+    const all = rounds(d, addDays(from, -span), to);
+    if (all.length) list.push({ ...d, id, span, all, count: all.length });
+  }
+  list.sort((a, b) => often.indexOf(a.repeat || '') - often.indexOf(b.repeat || '') || (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1));
+  for (const { id, title, area, cost, span, all } of list) for (const { day, orig } of all) for (let i = 0; i <= span; i++) {
+    const key = addDays(day, i);
+    if (key >= from && key <= to) (days[key] ||= []).push({ id, orig, title, area, cost: cost || 0 });
+  }
+  const sum = Array(7).fill(0), n = Array(7).fill(0);
+  let over = 0;
+  for (let key = from; key <= to; key = addDays(key, 1)) {
+    const load = (days[key] || []).reduce((a, x) => a + x.cost, 0), wd = dateOf(key).getDay();
+    sum[wd] += load; n[wd]++;
+    if (load > 100) over++;
+  }
+  const add = (a) => a.reduce((x, y) => x + y, 0);
+  return { from, to, list, days, over, weekdays: sum.map((s, i) => Math.round(s / n[i])), average: Math.round(add(sum) / add(n)) };
+}
+
 // ── checking: storage, the cloud and backup files are all treated as untrusted ──
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -374,6 +413,7 @@ function cleanDuty(d) {
     ...(on.length ? { on } : {}), ...(ex.length ? { ex: Object.fromEntries(ex) } : {}),
     ...(isDate(d.end) && d.end > d.date && diffDays(d.date, d.end) < DAYS ? { end: d.end } : {}),
     ...(isTime(d.time) ? { time: d.time } : {}),
+    ...(num(Math.round(Number(d.cost))) ? { cost: Math.min(100, Math.round(Number(d.cost))) } : {}), ...words('why', d.why, 140),
     ...(prep.length ? { prep } : {}), ...flag(d),
   };
 }
@@ -391,7 +431,7 @@ export function clean(raw) {
       if (!Array.isArray(d.items)) return null;
       const items = [0, 1, 2].map((i) => {
         const it = isObj(d.items[i]) ? d.items[i] : {};
-        return { t: text(it.t, 200), g: isId(it.g) ? it.g : '', done: it.done === true, u: num(it.u), ...(isId(it.w) ? { w: it.w } : {}), ...(isTime(it.at) ? { at: it.at } : {}) };
+        return { t: text(it.t, 200), g: isId(it.g) ? it.g : '', done: it.done === true, u: num(it.u), ...(isId(it.w) ? { w: it.w } : {}), ...(isTime(it.at) ? { at: it.at } : {}), ...words('f', it.f, 120) };
       });
       return { items, u: num(d.u) };
     }),
@@ -401,6 +441,10 @@ export function clean(raw) {
     tactics: cleanMap(s.tactics, isId, (t) => (isDate(t.w) && text(t.t, 200).trim() ? { w: weekStart(t.w), t: text(t.t, 200), g: isId(t.g) ? t.g : '', u: num(t.u), ...flag(t) } : null)),
     drives: cleanMap(s.drives, isPair, (d) => ({ n: Math.min(20, Math.round(num(d.n))), u: num(d.u) })),
     marks: cleanMap(s.marks, isPair, (m) => (real(m.v) ? { v: m.v, u: num(m.u) } : null)),
+    checks: cleanMap(s.checks, isDate, (c) => {
+      const whole = (k, max) => (Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= max ? { [k]: c[k] } : {});
+      return { ...(typeof c.s === 'boolean' ? { s: c.s } : {}), ...whole('n', 3), ...whole('sure', 10), ...words('fix', c.fix, 120), ...words('j', c.j, 200), u: num(c.u) };
+    }),
     levels: cleanMap(s.levels, isId, (x) => (isDate(x.w) && Object.hasOwn(LEVEL_ROWS, x.r) && [1, 2, 3].includes(x.l) && text(x.t, 120).trim()
       ? { w: weekStart(x.w), r: x.r, l: x.l, t: text(x.t, 120), ...(x.o && Object.hasOwn(OWNERS, x.o) ? { o: x.o } : {}), u: num(x.u), ...flag(x) } : null)),
     settings: {
@@ -445,6 +489,7 @@ export function merge(a, b) {
     tactics: mergeMap(x.tactics, y.tactics),
     drives: mergeMap(x.drives, y.drives),
     marks: mergeMap(x.marks, y.marks),
+    checks: mergeMap(x.checks, y.checks),
     levels: mergeMap(x.levels, y.levels),
     settings: y.settings.u > x.settings.u ? y.settings : x.settings,
   };

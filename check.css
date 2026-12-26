@@ -1,0 +1,58 @@
+/* The nightly check. Full screens of their own inside the 13 weeks view. */
+#view-t13 .t13-check { padding: 0; }
+#view-t13 .t13-check.blue { --bg: #0b4fd6; --fg: #fff; --mut: #fff; --edge: #fff; }
+#view-t13 .t13-check.dark { --bg: #111; --fg: #fff; --mut: #c9cdd6; --edge: #5b606b; color-scheme: dark; }
+.t13c { flex: 1; width: 100%; max-width: 480px; margin: 0 auto; padding: 20px 18px 28px; display: flex; flex-direction: column; gap: 18px; line-height: 1.25; }
+.t13c > section { display: flex; flex-direction: column; gap: 8px; }
+.t13 .t13c h1 { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; overflow-wrap: anywhere; text-wrap: balance; }
+.t13 .t13c h1:focus { outline: none; }
+.t13 .t13c h2 { font-size: 17px; }
+.t13 .t13c p { font-size: 16px; overflow-wrap: anywhere; }
+.t13 .t13c .t13c-soft { color: var(--mut); font-size: 15px; }
+.t13 .t13c .t13c-auto { color: var(--accent); font-size: 14px; font-weight: 600; }
+.t13c-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.t13c-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.t13c-row.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.t13c-row.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.t13 .t13c input { width: 100%; min-height: 46px; background: transparent; border-color: #8a8e97; }
+.t13 .t13c input[type="time"] { padding: 0 4px; text-align: center; }
+.t13 .t13c-opt { min-height: 46px; padding: 6px; border-color: #8a8e97; border-radius: 10px; background: var(--bg); font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.t13 .t13c-opt.left { text-align: left; padding: 8px 14px; }
+.t13 .t13c-opt[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.t13 .t13c-close { font-weight: 600; }
+.t13c-end { margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; }
+.t13 .t13c-big { min-height: 58px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-size: 18px; font-weight: 800; }
+.t13 .t13c-big.ink { background: var(--fg); color: var(--bg); }
+.t13 .t13c-quiet { border: 0; font-weight: 600; font-size: 15px; }
+.t13-check.blue h1 { margin: auto 0 !important; font-size: 44px !important; }
+.t13 .t13-check.blue .t13c-opt, #view-t13 .blue .t13c-opt { background: #fff; color: #111; border: 0; min-height: 58px; }
+.t13c form { display: flex; gap: 6px; }
+#view-t13 .blue .t13c input { border-color: #fff; min-height: 52px; }
+#view-t13 .blue .t13c input::placeholder { color: #fff; opacity: .85; }
+#view-t13 .blue .t13c form button { border-color: #fff; font-weight: 700; flex: none; }
+#view-t13 .dark .t13c-big { background: #fff; color: #111; }
+.t13c-mid { margin: auto 0; display: flex; flex-direction: column; gap: 10px; }
+.t13 .t13c-mid h1 { font-size: 34px; }
+.t13 .t13c-mid h1.t13c-job { font-size: clamp(34px, 11vw, 50px); }
+.t13 .t13c-mid p { font-size: 19px; }
+.t13c-huge { font-size: 76px; line-height: 1; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.t13c-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; font-size: 13px; }
+.t13c-week i { display: block; height: 38px; margin-bottom: 6px; border: 2px solid #5b606b; border-radius: 8px; }
+.t13c-week i.no { border-color: #fff; }
+.t13c-week i.yes { border-color: #fff; background: #fff; }
+.t13c-bar { height: 16px; border-radius: 6px; background: #e6e8ec; overflow: hidden; }
+.t13c-bar div { height: 100%; background: var(--accent); }
+.t13 .t13c .t13c-say { font-size: 22px; font-weight: 700; }
+.t13c-num { display: grid; grid-template-columns: 104px minmax(0, 1fr) 62px; gap: 10px; align-items: center; }
+.t13c-num .t13c-bar { height: 26px; border-radius: 4px; }
+.t13c-num b { text-align: right; }
+.t13c-try { background: var(--accent); color: #fff; border-radius: 12px; padding: 20px 18px; }
+.t13 .t13c-try h2 { font-size: 24px; line-height: 1.12; }
+
+/* The ways in, on the 13 weeks home */
+.t13 .t13-checkcard { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; text-align: left; overflow-wrap: anywhere; }
+.t13 .t13-checkcard span { color: var(--mut); font-size: 14px; text-align: right; }
+.t13 .t13-checkcard.first { background: #0b4fd6; border-color: #0b4fd6; color: #fff; min-height: 60px; }
+.t13 .t13-checkcard.first span { color: #fff; }
+.t13 .t13-first { font-size: 16px; font-weight: 600; }
+.t13 .t13-start { align-self: stretch; font-weight: 700; }

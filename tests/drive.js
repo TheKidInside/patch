@@ -353,8 +353,40 @@ async function worksheet(mode) {
   window.go('t13');
 }
 
+async function year(mode) {
+  const set = (name, value) => type($(`.t13-planform [name="${name}"]`), value);
+  if (mode === 'desk') window.go('plan'); else { window.go('t13'); press('.t13-phone [data-act="goplan"]'); }
+  if ($('.t13-planform [data-act="planclear"]')) press('.t13-planform [data-act="planclear"]');
+  set('title', 'Energy <i>'); set('date', '2027-01-05'); choose($('.t13-planform [name="kind"]'), 'commitment');
+  $('.t13-planform [name="repeat"]').value = 'week'; $('.t13-planform [name="repeat"]').dispatchEvent(new Event('input', { bubbles: true }));
+  press('[data-act="cost"][data-n="50"]');
+  check('a level fills in the percentage and keeps the rest', $('.t13-planform [name="cost"]').value === '50' && $('.t13-planform [name="title"]').value === 'Energy <i>' && $('[data-act="cost"][data-n="50"]').getAttribute('aria-pressed') === 'true');
+  set('cost', '30');
+  check('typing a percentage lights its level', $('[data-act="cost"][data-n="25"]').getAttribute('aria-pressed') === 'true' && $('[data-act="cost"][data-n="50"]').getAttribute('aria-pressed') === 'false');
+  set('why', 'Late night'); $('.t13-planform').requestSubmit(); await settle();
+  const [id, d] = Object.entries(saved().duties).find(([, x]) => x.title === 'Energy <i>');
+  check('cost and reason are saved', d.cost === 30 && d.why === 'Late night', JSON.stringify(d));
+  press('[data-mode="year"]');
+  const bands = view().querySelectorAll(`.yd i[data-id="${id}"]`);
+  check('a weekly commitment runs down its whole column', bands.length === 52 && [...bands].every((b) => [...b.closest('.yg').children].indexOf(b.parentElement) % 8 === 3), String(bands.length));
+  check('the year says the cost and why in words', /30% \(Steady\)/.test($('.yl').textContent) && /Why: Late night/.test($('.yl').textContent) && !$('.yl button b i'));
+  for (const w of mode === 'phone' ? [320, 375, 414] : []) {
+    view().style.maxWidth = w + 'px'; await sleep(60);
+    check(`year fits ${w}px`, view().scrollWidth <= view().clientWidth + 1); view().style.maxWidth = '';
+  }
+  press('[data-act="area"][data-area="none"]');
+  check('a filtered year says other areas are left out', /before your other areas/.test($('.t13-year').textContent) && /These take/.test($('.ysay').textContent));
+  press('[data-act="area"][data-area=""]');
+  press(`.yl [data-id="${id}"]`); await sleep(40);
+  check('a line in the year opens its form', $('.t13-planform [name="why"]').value === 'Late night' && !!$('.t13-year'));
+  const box = $('.t13-planform h2').getBoundingClientRect();
+  check('the opened form is on screen', box.top >= 0 && box.top < innerHeight, String(box.top));
+  press('.t13-planform [data-act="dropduty"]'); await settle();
+  press('[data-mode="dates"]'); window.go('t13');
+}
+
 async function shot(name) {
-  const paper = /^(editplan|table|blankplan|blanktable)$/.test(name) || name === 'phoneplan' || name === 'phonetable';
+  const paper = /^(editplan|table|blankplan|blanktable)$/.test(name) || name === 'phoneplan' || /year/.test(name) || name === 'phonetable';
   await seed();
   const state = JSON.parse(JSON.stringify(saved()));
   const id = (n) => goalId(n);
@@ -372,13 +404,21 @@ async function shot(name) {
   state.tactics = { t1: { w: '2027-01-17', t: 'Send the trend page', g: id('Work'), u: 1 }, t2: { w: '2027-01-17', t: 'Draft the sync check', g: id('Build'), u: 1 }, t3: { w: '2027-01-10', t: 'Book the venue', g: id('Ministry'), u: 1 } };
   Object.assign(state.days['2027-01-21'].items[0], { w: 't1', at: '06:30' });
   if (/plan|table/.test(name)) state.levels = Object.fromEntries([['school', 1, 'Read aloud, 15 minutes', 'her'], ['school', 2, 'One math page', 'her'], ['school', 3, 'Nature walk and journal', 'both'], ['home', 1, 'Dishes and one load of laundry', 'both'], ['home', 2, 'Floors', 'me'], ['home', 3, 'Clear out the storage shelf', ''], ['goals', 1, 'Two workouts', 'me'], ['goals', 2, 'Third workout', 'me'], ['biz', 1, 'Write down one idea', 'both'], ['biz', 3, 'Cost the best idea', 'me']].map(([r, l, t, o], i) => ['lv' + i, { w: '2027-01-17', r, l, t, o, u: 1 }]));
-  if (/plan/.test(name)) Object.assign(state.duties, {
+  if (/plan|year/.test(name)) Object.assign(state.duties, {
     s4: { title: 'Budget review', date: '2027-02-16', u: 1, kind: 'deadline', area: 'work' },
     s5: { title: 'Gym', date: '2027-01-04', u: 1, kind: 'commitment', repeat: 'week', on: [1, 3, 5], area: 'health' },
     s1: { title: 'Preach', area: 'faith', date: '2027-02-14', u: 1, prep: [{ t: 'Choose text', n: 21 }, { t: 'Outline', n: 10 }, { t: 'Slides', n: 4 }, { t: 'Run-through', n: 1 }] },
     s2: { title: 'DGroup', area: 'faith', date: '2027-01-08', u: 1, kind: 'commitment', repeat: 'week', time: '19:00' },
     s3: { title: 'Family trip', area: 'family', date: '2027-03-18', end: '2027-03-20', u: 1, prep: [{ t: 'Book stay', n: 40 }, { t: 'Pack', n: 1 }] },
   });
+  if (/year/.test(name)) {
+    Object.assign(state.duties.s5, { cost: 25, why: 'An hour, and tired legs after' });
+    Object.assign(state.duties.s2, { cost: 50, why: 'Two hours, hosting, and a late night' });
+    Object.assign(state.duties.s1, { cost: 80 });
+    state.duties.s6 = { title: 'Church', area: 'faith', date: '2027-01-03', u: 1, kind: 'commitment', repeat: 'week', cost: 40 };
+    state.duties.s7 = { title: 'Date night', area: 'family', date: '2027-01-09', u: 1, kind: 'commitment', repeat: 'week2', cost: 30 };
+    state.duties.s8 = { title: 'Homeschool', area: 'family', date: '2027-01-04', u: 1, kind: 'commitment', repeat: 'weekdays' };
+  }
   window.__remote('users/test/thirteen/state', state);
   await settle();
   if (name === 'today') { window.go('today'); return; }
@@ -387,6 +427,8 @@ async function shot(name) {
     press('[data-act="tab"][data-tab="line"]');
     window.go('plan');
     if (/table/.test(name)) press('[data-mode="table"]');
+    if (/year/.test(name)) press('[data-mode="year"]');
+    if (name === 'yearedit') { press('[data-act="planopen"][data-id="s2"]'); $('[data-act="cost"]').scrollIntoView({ block: 'center' }); }
     if (name === 'editplan') { press('[data-act="planopen"][data-id="s5"][data-day="2027-01-06"]'); press('[data-act="skip"]'); await settle(); press('[data-act="planopen"][data-id="s5"][data-day="2027-01-11"]'); }
     if (/blank/.test(name)) press('[data-act="printblank"]');
     document.activeElement?.blur();
@@ -398,8 +440,10 @@ async function shot(name) {
 
 await sleep(600);
 try {
+  if (/^check/.test(params.get('run') || params.get('shot') || '')) { const m = await import('/tests/check-drive.js'); await m[params.get('run') === 'check-late' ? 'late' : params.get('run') ? 'run' : 'shot']({ mode: params.get('run') || params.get('shot'), $, text, view, press, type, choose, check, saved, settle, sleep }); }
+  else
   if (params.get('shot')) await shot(params.get('shot'));
-  else { await run(params.get('run')); window.go('t13'); await worksheet(params.get('run')); }
+  else { await run(params.get('run')); window.go('t13'); await worksheet(params.get('run')); await year(params.get('run')); }
 } catch (e) { check('driver', false, e.stack); }
 if (!params.get('shot')) {
   const pre = document.createElement('pre');

@@ -178,7 +178,7 @@ test('new duty fields are kept, bad ones dropped, and old records load unchanged
   const old = { title: 'Old one', date: '2027-01-09', u: 1 };
   const c = T.clean({ duties: { a: full, b: bad, c: old } }).duties;
   assert.deepEqual(c, { a: full, b: { title: 'x', date: '2027-01-09', u: 1 }, c: old });
-  const before = { v: 1, goals: {}, days: {}, parked: {}, duties: { c: old }, years: {}, tactics: {}, drives: {}, marks: {}, settings: { start: '2027-01-03', awayFrom: '', awayTo: '', u: 1 } };
+  const before = { v: 1, goals: {}, days: {}, parked: {}, duties: { c: old }, years: {}, tactics: {}, drives: {}, marks: {}, checks: {}, settings: { start: '2027-01-03', awayFrom: '', awayTo: '', u: 1 } };
   assert.deepEqual(T.clean(before), { ...before, levels: {} });
 });
 
@@ -348,4 +348,30 @@ test('new records survive checking and merging, and broken ones are dropped', ()
   assert.deepEqual(c.days['2027-01-06'].items[0], { t: 'x', g: '', done: false, u: 0 });
   // Firestore refuses undefined, so nothing may be saved as undefined
   assert.ok(!JSON.stringify(m, (k, v) => (v === undefined ? 'UNDEF' : v)).includes('UNDEF'));
+});
+
+test('energy: cost and reason survive cleaning, and bad ones are dropped', () => {
+  const d = (x) => T.clean({ duties: { a: { title: 'A', date: '2027-01-05', u: 1, ...x } } }).duties.a;
+  assert.equal(d({ cost: '30', why: ' late ' }).cost, 30);
+  assert.equal(d({ cost: 30, why: ' late ' }).why, 'late');
+  assert.equal(d({ cost: 400 }).cost, 100);
+  for (const cost of ['', 0, -5, 'x', null, NaN]) assert.equal('cost' in d({ cost }), false);
+});
+
+test('energy: the year counts rounds, skips, spans and days over 100%', () => {
+  const s = T.emptyState();
+  s.duties = {
+    a: { title: 'Weekly', date: '2027-01-05', repeat: 'week', cost: 60, u: 1, ex: { '2027-01-12': '' } },
+    b: { title: 'Trip', date: '2026-12-30', end: '2027-01-05', kind: 'commitment', cost: 50, u: 1 },
+    c: { title: 'Plain event', date: '2027-05-01', u: 1 },
+    d: { title: 'No cost', date: '2027-01-01', repeat: 'month', u: 1 },
+  };
+  const y = T.yearLoad(s, 2027);
+  assert.deepEqual(y.list.map((x) => [x.id, x.count]), [['a', 51], ['d', 12], ['b', 1]]);
+  assert.equal(y.days['2027-01-12'], undefined);
+  assert.equal(y.days['2027-01-04'][0].cost, 50);
+  assert.equal(y.over, 1);
+  assert.equal(y.weekdays[2], Math.round((51 * 60 + 50) / 52));
+  assert.equal(T.costLevel(0), null);
+  assert.equal(T.costLevel(36).name, 'Heavy');
 });

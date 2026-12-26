@@ -245,6 +245,34 @@
 .t13-planform .pbtns { display: flex; gap: 8px; }
 .t13 .t13-planform button[type="submit"] { background: var(--fg); color: var(--bg); font-weight: 700; }
 
+/* energy cost: the four levels explained where they are chosen */
+.t13-planform .costs { display: flex; flex-direction: column; gap: 6px; }
+.t13 .t13-planform .costs button { display: block; text-align: left; padding: 8px 10px; min-height: 44px; }
+.t13-planform .costs span { display: block; font-size: 13px; font-weight: 400; }
+.t13 .t13-planform .costs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+
+/* year: a full column is one day's energy, a band is what a commitment takes of it */
+.t13-year { display: flex; flex-direction: column; gap: 10px; min-width: 0; --area: #8a909c; }
+.t13-year header button { min-width: 44px; }
+.t13-year h3 { margin: 8px 0 0; font-size: 16px; }
+.ysay { font-size: 16px; line-height: 1.5; }
+.yg { display: grid; grid-template-columns: 38px repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.yh { min-width: 0; padding: 0 4px 6px; font-size: 13px; }
+.yh b, .yh span { display: block; } .yh .ypc { font-size: 18px; font-weight: 700; }
+.yh .yn { font-size: 12px; line-height: 1.3; border-left: 4px solid var(--area); padding-left: 4px; margin-top: 3px; overflow-wrap: anywhere; }
+.ym { font-size: 12px; font-weight: 700; line-height: 12px; height: 12px; }
+.yd { display: flex; height: 12px; min-width: 0; overflow: hidden; border-left: 1px solid var(--line); } .yd:nth-child(8n) { border-right: 1px solid var(--line); }
+.ym.month, .yd.month { border-top: 1px solid var(--edge); }
+.yd.out { background: var(--soft); }
+.yd.now { box-shadow: inset 0 0 0 2px var(--fg); }
+.yd.over { border-right: 4px solid var(--line); }
+.yd i { flex: 0 1 auto; min-width: 0; background: var(--area); border-right: 2px solid var(--bg); cursor: pointer; }
+.yd i.none { flex: 0 0 10%; background: repeating-linear-gradient(45deg, var(--area) 0 2px, transparent 2px 5px); }
+.yl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.t13 .yl button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; text-align: left; padding: 8px 12px; border-left: 6px solid var(--area); overflow-wrap: anywhere; }
+.yl b { grid-column: 1; } .yl strong { grid-column: 2; grid-row: 1; }
+.yl span, .yl em { grid-column: 1 / -1; font-size: 14px; font-style: normal; font-weight: 400; color: var(--mut); }
+
 /* areas: a colour bar and two letters, so the letters carry it on black-and-white paper */
 .t13-tag, .t13 .pe.area b, .t13 .pl.area b { font-size: .85em; }
 .t13-tag { border-left: 4px solid var(--area); padding-left: 3px; }
@@ -325,6 +353,7 @@
 
 @media screen and (max-width: 1023px) {
   .t13-planv .t13-plan { display: none; }
+  .yh .yn { display: none; } .yh { padding: 0 2px 4px; } .yh .ypc { font-size: 14px; }
   /* the form comes before the long list */
   .t13-planmain { display: contents; }
   .t13-side2 { order: 1; } .t13-agenda { order: 2; } .t13-planmain > .t13-sync { order: 3; }
@@ -364,6 +393,9 @@
   .t13-plan .pk { margin-top: 1mm; flex-wrap: wrap; gap: 3mm; }
   .t13-plan .pmore, .t13-plan .pnote { font-size: 7pt; margin-top: 1mm !important; color: #000; }
   .pw em { font-size: 6pt; border-width: 1px; }
+  .t13-year { width: 194mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .yh .yn { display: block; font-size: 7pt; } .ym, .yd { height: 3.2mm; font-size: 7pt; line-height: 3.2mm; } .yd.now { box-shadow: none; }
+  .ysay { font-size: 10pt; } .yl li { break-inside: avoid; } .t13 .yl button { min-height: 0; padding: 1mm 2mm; font-size: 9pt; } .yl span, .yl em { font-size: 8pt; }
   /* the week table is its own sideways page */
   .t13-tablev { page: levels; padding: 0 !important; min-height: 0 !important; display: block !important; }
   .t13-table { width: 275mm; gap: 2mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }

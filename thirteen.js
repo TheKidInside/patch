@@ -11,7 +11,8 @@ let state = T.emptyState();
 let cloud = null;            // { ref, db, runTransaction, unsub }
 let storeKey = 'thirteen';
 let syncNote = 'Saved on this device only until you are signed in.';
-let tab = 'line';            // PC: line | dial | squares | plan | setup. Phone: line shows Today. Both: check | start | numbers (check.js), week (week.js).
+let tab = 'line';            // PC: line | dial | squares | plan | setup. Phone: line shows Today. Both: check | start | numbers (check.js), week (week.js), reset.
+let origin = 'line';         // where closing a check or a reset leads back to: line or reset
 let selected = null;         // day key; null follows today
 let shownToday = '';
 let shownPhase = '';
@@ -28,10 +29,16 @@ const fmt = (key, o) => T.dateOf(key).toLocaleDateString('en-GB', o);
 let lastId = 0;
 const newId = () => (lastId = Math.max(Date.now(), lastId + 1)).toString(36) + Math.random().toString(36).slice(2, 6);
 
+const FULL = ['check', 'start', 'numbers', 'week'];
+// 'line' means "done here": back to where it was opened from.
+function openScreen(name) {
+  if (!FULL.includes(tab)) origin = tab === 'reset' ? 'reset' : 'line';
+  tab = name === 'line' ? origin : name; selected = null; toTop = true;
+}
 // The nightly check draws its own screens; the data, saving and redraws stay here.
-const check = createCheck({ state: () => state, save, render, open: (name) => { tab = name; selected = null; toTop = true; }, tab: () => tab, root: () => root, nudge, newId: () => newId(), drafts, todayKey, esc, fmt });
+const check = createCheck({ state: () => state, save, render, open: openScreen, tab: () => tab, root: () => root, nudge, newId: () => newId(), drafts, todayKey, esc, fmt });
 // On Sundays the weekly reset takes its place.
-const week = createWeek({ state: () => state, save, open: (name) => { tab = name; selected = null; toTop = true; }, root: () => root, newId: () => newId(), todayKey, evening: check.evening, esc, fmt });
+const week = createWeek({ state: () => state, save, open: openScreen, root: () => root, newId: () => newId(), todayKey, evening: check.evening, esc, fmt });
 const checkCard = (first) => (week.on() ? week : check).card(first);
 
 // ── storage ──
@@ -653,6 +660,15 @@ function planView(today) {
     ${planSheet(today)}${planList(today)}${sync}</div>${side}`;
 }
 
+// ── reset: the daily and the weekly on one page ──
+function resetView() {
+  const item = (title, when, act, { say, can, due }) => `<section class="t13-resetbox"><h2>${title}</h2><p class="t13-muted">${when}</p>
+    ${can ? `<button type="button" class="t13-checkcard${due ? ' first' : ''}" data-act="${act}" data-k="${act}"><b>Open</b><span>${say}</span></button>` : `<p>${say}</p>`}</section>`;
+  return `<div class="t13 t13-light t13-resetv"><div class="t13-between"><h1>Reset</h1>${helpButton}</div>
+    ${item('Tonight’s check', 'Daily, Monday to Saturday', 'ckopen', check.status())}
+    ${item('Sunday’s reset', 'Weekly, on Sunday. Missed it? Any day until Friday', 'wkopen', week.status())}
+    <button type="button" class="t13-btn outline" data-act="cknumbers" data-k="cknumbers">What the numbers show</button><p class="t13-sync">${esc(syncNote)}</p></div>`;
+}
 
 // ── PC shell ──
 function deskHome(p, today, sel) {
@@ -717,7 +733,9 @@ export function render(fromSync) {
   const phone = () => (tab === 'setup' ? setupView() : tab === 'plan' ? planView(today) : phoneHome(p, today));
   // A redraw rebuilds the inner scrollers, so put them back where they were.
   const SCROLLERS = ['.t13-planmain', '.t13-side2'], was = SCROLLERS.map((q) => root.querySelector(q)?.scrollTop || 0);
-  root.innerHTML = (check.screen(tab) || week.screen(tab) || (DESK.matches ? deskHome(p, today, selected || today) : phone())) + undoBar();
+  const full = check.screen(tab) || week.screen(tab);
+  if (!full && FULL.includes(tab)) tab = origin;      // its night is over
+  root.innerHTML = (full || (tab === 'reset' ? resetView() : DESK.matches ? deskHome(p, today, selected || today) : phone())) + undoBar();
   for (const [k, v] of Object.entries(drafts)) { const el = root.querySelector(`form [data-k="${k}"]`); if (el) el.value = v; }
   fitText();
   if (toTop) { root.scrollTop = 0; toTop = false; }
@@ -728,7 +746,7 @@ export function render(fromSync) {
 
 const ACTIONS = {
   tab: (el) => { tab = el.dataset.tab; blankPaper = false; if (tab === 'setup') selected = null; toTop = true; },
-  help: () => { openHelp(tab === 'plan' ? 'plan' : 't13'); return false; },
+  help: () => { openHelp(tab === 'plan' || tab === 'reset' ? tab : 't13'); return false; },
   goplan: () => { window.go('plan'); return false; },
   rhythm: () => { try { localStorage.setItem(RHYTHM_KEY, rhythmHidden() ? '0' : '1'); } catch { /* it just shows again next time */ } },
   today: () => { selected = null; },
@@ -870,7 +888,12 @@ const FORMS = {
 
 // The 13 weeks button in the menu always leads home, never back into Goals and dates.
 export function home() {
-  if (['setup', 'plan', 'check', 'start', 'numbers', 'week'].includes(tab)) { tab = 'line'; toTop = true; }
+  if (['setup', 'plan', 'check', 'start', 'numbers', 'week', 'reset'].includes(tab)) { tab = 'line'; toTop = true; }
+  render();
+}
+// So does Reset.
+export function openReset() {
+  if (tab !== 'reset') { tab = 'reset'; toTop = true; }
   render();
 }
 // Plan has its own place in the menu but shares this view, its data and its redraws.

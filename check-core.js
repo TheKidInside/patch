@@ -38,14 +38,14 @@ export function choices(state, key) {
 // Did this check write tomorrow's must-do? Tapping a line that was already there does not make it ours to replace. Ask before planNext.
 export const wrote = (state, key, t) => dayItems(state, addDays(key, 1))[0].t.trim() !== t || state.checks[key]?.j === t;
 // Returns a line for the screen when something already planned had to make room, or ''.
-export function planNext(state, key, job, now, spareId) {
+export function planNext(state, key, job, now, spareId, mayReplace = true) {
   const next = addDays(key, 1), was = dayItems(state, next)[0];
   if (was.t.trim() === job.t && was.g === job.g && was.w === job.w && was.at === job.at && was.f === (job.f || '')) return '';
   // The same job on a second line would be there twice, so it moves up instead.
   if (job.w) dayItems(state, next).forEach((it, i) => { if (i && it.w === job.w) setItem(state, next, i, { t: '', g: '', w: '', at: '' }, now); });
-  // What this check wrote itself may be replaced. Anything else moves down a line, or to the parking box when the day is full.
+  // What this check wrote itself may be replaced (not by a late weekly reset: that is another screen). Anything else moves down a line, or to the parking box when the day is full.
   let kept = '';
-  const mine = was.t.trim() === state.checks[key]?.j;
+  const mine = mayReplace && was.t.trim() === state.checks[key]?.j;
   if (was.t.trim() && was.t.trim() !== job.t && !mine) {
     const free = dayItems(state, next).findIndex((it, i) => i && !it.t.trim());
     if (free > 0) { const { u, ...old } = was; setItem(state, next, free, old, now); kept = `“${was.t.trim()}” moved to “If there is room”.`; }

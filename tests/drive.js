@@ -440,7 +440,7 @@ async function shot(name) {
 
 await sleep(600);
 try {
-  if (/^week/.test(params.get('run') || params.get('shot') || '')) { const m = await import('/tests/week-drive.js'); await m[params.get('run') ? 'run' : 'shot']({ mode: params.get('run') || params.get('shot'), $, text, view, press, type, choose, check, saved, settle, sleep }); }
+  if (/^week/.test(params.get('run') || params.get('shot') || '')) { const m = await import('/tests/week-drive.js'); await m[/late/.test(params.get('run')) ? 'late' : params.get('run') ? 'run' : 'shot']({ mode: params.get('run') || params.get('shot'), $, text, view, press, type, choose, check, saved, settle, sleep }); }
   else if (/^check/.test(params.get('run') || params.get('shot') || '')) { const m = await import('/tests/check-drive.js'); await m[params.get('run') === 'check-late' ? 'late' : params.get('run') ? 'run' : 'shot']({ mode: params.get('run') || params.get('shot'), $, text, view, press, type, choose, check, saved, settle, sleep }); }
   else
   if (params.get('shot')) await shot(params.get('shot'));

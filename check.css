@@ -60,6 +60,11 @@
 .t13 .t13c-dates { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.5; }
 .t13c-dates li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
 
+/* The Reset page */
+.t13-resetv > * { width: 100%; max-width: 560px; box-sizing: border-box; }
+.t13-resetv h1 { margin: 0; font-size: 28px; font-weight: 800; }
+.t13-resetbox { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
+
 /* The ways in, on the 13 weeks home */
 .t13 .t13-checkcard { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; text-align: left; overflow-wrap: anywhere; }
 .t13 .t13-checkcard span { color: var(--mut); font-size: 14px; text-align: right; }

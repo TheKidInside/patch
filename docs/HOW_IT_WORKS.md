@@ -287,4 +287,6 @@ The nightly check is the daily glance at the dashboard; this is the weekly stop 
 - **What it changes:** a kept tactic moves to this week, a dropped one is flagged as gone, a missing date becomes a duty, and Monday's must-do goes through `planNext()`. It all happens on Done, so closing half way changes nothing.
 - **Changing answers:** decided tactics stay in the list through `v`, so Drop can go back to Keep.
 - **Nothing gets stranded:** leftovers go back to the last full reset, four weeks at most. The two-tap version moves only the job you picked.
+- **The Reset page:** `go('reset')` opens it through `Thirteen.openReset()`, like Plan. `status()` in `check.js` and `week.js` says what each row can do. `openScreen()` remembers where a check was opened from, so Close leads back there.
+- **Done late:** Monday to Friday, `d` holds the day it was done. The must-do goes to the next day, and the nightly check still comes.
 - **How sure** is also written to Sunday's `checks` record, so the numbers screen counts Monday like any other day.

@@ -1,4 +1,4 @@
-const CACHE = 'habits-v19';
+const CACHE = 'habits-v20';
 const ASSETS = ['./index.html', './manifest.json', './icon.svg', './thirteen.js', './thirteen-core.js', './help.js', './sync-merge.js', './thirteen.css', './check.js', './check-core.js', './check.css', './week.js', './week-core.js'];
 
 self.addEventListener('install', e => {

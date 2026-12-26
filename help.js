@@ -36,6 +36,22 @@ export const GUIDE = {
       ['Duty', 'Something you must do on a fixed date. The two month-end report dates are added for you.'],
     ],
   },
+  reset: {
+    title: 'Reset',
+    why: 'The daily and the weekly check in one place. A short look back, then one clear next thing.',
+    start: 'In the evening, open Tonight’s check. On Sunday, open Sunday’s reset instead.',
+    items: [
+      ['Tonight’s check', 'Five taps, Monday to Saturday. It sets tomorrow’s must-do and its time.'],
+      ['Sunday’s reset', 'Look back at last week, decide what happens to unfinished tactics, then set Monday’s must-do. “Tired?” makes it two taps.'],
+      ['Missed Sunday', 'Do it any day until Friday. It then sets tomorrow’s must-do, and the nightly check still comes that evening.'],
+      ['Close', 'Leaves your plan as it was. The weekly answers you already tapped stay until you reload the app.'],
+      ['What the numbers show', 'When you start best, over the last two weeks.'],
+    ],
+    words: [
+      ['Must-do', 'The single thing that makes the day count.'],
+      ['Tactic', 'One small job for the week.'],
+    ],
+  },
   plan: {
     title: 'Plan',
     why: 'Put everything with a date on one page, so you see the crowded weeks before you are in them.',

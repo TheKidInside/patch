@@ -127,6 +127,12 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
     if (first !== (evening() && !done)) return '';
     return `<button type="button" class="t13-checkcard${first ? ' first' : ''}" data-act="ckopen" data-k="ckopen"><b>Tonight’s check</b><span>${done ? `Done. ${esc([next.at, next.t].filter(Boolean).join(' '))}` : 'Five taps, about 30 seconds'}</span></button>`;
   }
+  // On the Reset page. On Sundays the weekly one takes its place.
+  function status() {
+    const day = C.checkDay(), done = state().checks[day]?.sure !== undefined, next = must(T.addDays(day, 1));
+    if (T.dateOf(day).getDay() === 0) return { say: 'On Sundays the weekly reset takes its place', can: false, due: false };
+    return { say: done ? `Done. ${esc([next.at, next.t].filter(Boolean).join(' '))}` : evening() ? 'Five taps, about 30 seconds' : 'Best in the evening. Five taps', can: true, due: evening() && !done };
+  }
   function startRow(key, it) {
     if (key !== todayKey() || it.done) return '';
     const on = run?.day === key && left() > 0, s = C.started(state(), key);
@@ -195,5 +201,5 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
   const forget = () => { a = null; run = null; clearInterval(ticker); };
   // Changes when the card should move or start a new night, so an app left open redraws.
   const phase = () => C.checkDay() + evening();
-  return { screen, phase, evening, card, startRow, actions, forms, input, forget };
+  return { screen, phase, evening, card, status, startRow, actions, forms, input, forget };
 }

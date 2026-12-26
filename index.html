@@ -200,7 +200,7 @@
     /* Bottom nav (phone) → left sidebar (desktop) */
     .bottom-nav {
       flex-shrink: 0;
-      display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+      display: grid; grid-template-columns: repeat(8, minmax(0, 1fr));
       background: var(--card);
       border-top: 1px solid var(--border);
       padding: 8px 8px max(env(safe-area-inset-bottom, 0px), 10px);
@@ -214,6 +214,7 @@
     }
     .nav-btn svg { width: 22px; height: 22px; }
     @media (max-width: 400px) { .bottom-nav { padding-left: 2px; padding-right: 2px; } .nav-btn { font-size: 10px; } }
+    @media (max-width: 350px) { .nav-btn { font-size: 9px; } }
     .nav-btn.active { color: var(--accent); font-weight: 600; }
 
     /* ── TODAY ── */
@@ -1255,6 +1256,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 14.5h16M9.5 3.5v17M15 3.5v17"/></svg>
         Plan
       </button>
+      <button type="button" class="nav-btn" id="nav-reset" onclick="go('reset')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 8.8"/><path d="M4.5 4.3v4.5H9"/></svg>
+        Reset
+      </button>
       <button type="button" class="nav-btn" id="nav-today" onclick="go('today')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
         Habits
@@ -1844,12 +1849,13 @@
   function go(v) {
     document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-btn').forEach(el => { el.classList.remove('active'); el.removeAttribute('aria-current'); });
-    // Plan has its own button but is drawn by the 13-week view.
-    document.getElementById('view-' + (v === 'plan' ? 't13' : v)).classList.add('active');
+    // Plan and Reset have their own buttons but are drawn by the 13-week view.
+    document.getElementById('view-' + (v === 'plan' || v === 'reset' ? 't13' : v)).classList.add('active');
     const navBtn = document.getElementById('nav-' + v);
     navBtn.classList.add('active');
     navBtn.setAttribute('aria-current', 'page');
     if (v === 'plan') { t13(() => Thirteen.openPlan()); return; }
+    if (v === 'reset') { t13(() => Thirteen.openReset()); return; }
     renderHeader(v);
     if (v === 't13') t13(() => Thirteen.home());
     else renderActive();

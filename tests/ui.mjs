@@ -1,7 +1,9 @@
 // node tests/ui.mjs            drives the real index.html in headless Edge with a stand-in for Firebase
 // node tests/ui.mjs shots      also saves screenshots to tests/.out
+// node tests/ui.mjs shots week only the screenshots whose name has "week", and no tests
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -35,9 +37,10 @@ const edge = (args) => new Promise((resolve, reject) => execFile(EDGE,
   { maxBuffer: 20e6, timeout: 90000 }, (e, stdout) => (e ? reject(e) : resolve(stdout))));
 
 let failed = 0;
-const runs = [['desk', '1360,1000'], ['phone', '500,900'], ['check-desk', '1360,1000'], ['check-phone', '500,900'], ['check-late', '500,900'], ['week-desk', '1360,1000'], ['week-phone', '500,900']];
-const shots = [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['plan', '1360,768'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900'], ['table', '1360,1100'], ['phoneplan', '500,1900'], ['phonetable', '500,2400'], ['blankplan', '1500,1500'], ['blanktable', '1360,1100'], ['editplan', '1360,1500'], ['year', '1360,1400'], ['yearedit', '1360,900'], ['phoneyear', '500,1700'], ['check-home', '500,900'], ['check-ask', '500,900'], ['check-why', '500,900'], ['check-night', '500,900'], ['check-start', '500,900'], ['check-numbers', '500,900'], ['check-ask-pc', '1360,1000'], ['check-line-pc', '1360,1000'], ['week-home', '500,900'], ['week-back', '500,900'], ['week-ahead', '500,1150'], ['week-add', '500,1150'], ['week-ask', '500,900'], ['week-done', '500,900'], ['week-tired', '500,900'], ['week-back-pc', '1360,1000']];
-const jobs = runs.map(([name, size]) => async () => {
+const runs = [['desk', '1360,1000'], ['phone', '500,900'], ['check-desk', '1360,1000'], ['check-phone', '500,900'], ['check-late', '500,900'], ['week-desk', '1360,1000'], ['week-phone', '500,900'], ['week-late-desk', '1360,1000'], ['week-late-phone', '500,900']];
+const shots = [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['plan', '1360,768'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900'], ['table', '1360,1100'], ['phoneplan', '500,1900'], ['phonetable', '500,2400'], ['blankplan', '1500,1500'], ['blanktable', '1360,1100'], ['editplan', '1360,1500'], ['year', '1360,1400'], ['yearedit', '1360,900'], ['phoneyear', '500,1700'], ['check-home', '500,900'], ['check-ask', '500,900'], ['check-why', '500,900'], ['check-night', '500,900'], ['check-start', '500,900'], ['check-numbers', '500,900'], ['check-ask-pc', '1360,1000'], ['check-line-pc', '1360,1000'], ['week-home', '500,900'], ['week-back', '500,900'], ['week-ahead', '500,1150'], ['week-add', '500,1150'], ['week-ask', '500,900'], ['week-done', '500,900'], ['week-tired', '500,900'], ['week-back-pc', '1360,1000'], ['week-reset', '500,900'], ['week-reset-pc', '1360,1000'], ['week-reset-missed', '500,900']];
+const only = process.argv[3] || '';
+const jobs = (only ? [] : runs).map(([name, size]) => async () => {
   const dom = await edge([`--window-size=${size}`, '--dump-dom', `${base}?run=${name}`]);
   const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
   const text = m ? m[1].replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&') : 'FAIL the driver never finished';
@@ -45,11 +48,11 @@ const jobs = runs.map(([name, size]) => async () => {
   failed += (text.match(/^FAIL/gm) || []).length;
 });
 if (process.argv[2] === 'shots') {
-  for (const [shot, size] of shots) jobs.push(() => edge([`--window-size=${size}`, `--screenshot=${path.join(out, shot + '.png')}`, `${base}?shot=${shot}`]));
-  for (const shot of ['plan', 'squares', 'table', 'blankplan', 'blanktable', 'year']) jobs.push(() => edge([`--print-to-pdf=${path.join(out, shot + '.pdf')}`, '--no-pdf-header-footer', '--window-size=1500,1500', `${base}?shot=${shot}`]));
+  for (const [shot, size] of shots.filter(([n]) => n.includes(only))) jobs.push(() => edge([`--window-size=${size}`, `--screenshot=${path.join(out, shot + '.png')}`, `${base}?shot=${shot}`]));
+  for (const shot of ['plan', 'squares', 'table', 'blankplan', 'blanktable', 'year'].filter((n) => n.includes(only))) jobs.push(() => edge([`--print-to-pdf=${path.join(out, shot + '.pdf')}`, '--no-pdf-header-footer', '--window-size=1500,1500', `${base}?shot=${shot}`]));
 }
-// Each job has its own browser profile, so three can run side by side.
-await Promise.all([0, 1, 2].map(async () => { for (let job; (job = jobs.shift());) await job(); }));
+// Each job has its own browser profile, so several can run side by side: half the processor's threads, six at most.
+await Promise.all(Array.from({ length: Math.max(3, Math.min(6, os.cpus().length >> 1)) }).map(async () => { for (let job; (job = jobs.shift());) await job(); }));
 if (process.argv[2] === 'shots') console.log('\nscreenshots in ' + out);
 server.close();
 for (const d of fs.readdirSync(out)) if (d.startsWith('profile-')) fs.rmSync(path.join(out, d), { recursive: true, force: true, maxRetries: 3 });

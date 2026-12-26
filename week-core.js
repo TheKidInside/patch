@@ -1,6 +1,6 @@
 // Sunday's reset: pure logic, no DOM. One record a week in state.resets, by its Sunday:
-//   { glad, v: { tacticId: 'a' keep | 'b' only the first step | 'c' drop }, her: talked about her week, sure: 0-10, fix, ex: [extras done], q: true for the two-tap version, u }
-// Monday's must-do is written on Monday's day line and the leftovers on the tactics themselves, so nothing is stored twice.
+//   { glad, v: { tacticId: 'a' keep | 'b' only the first step | 'c' drop }, her: talked about her week, sure: 0-10, fix, ex: [extras done], q: true for the two-tap version, d: the day it was done if later than Sunday, u }
+// Monday's must-do (the next day's, when done late) is written on the day line and the leftovers on the tactics themselves, so nothing is stored twice.
 import { MAX_TACTICS, addDays, dateOf, dayItems, drivesIn, duties, goalList, setItem, tacticDone, tacticsFor, weekStart } from './thirteen-core.js';
 import { PARTS, started } from './check-core.js';
 
@@ -44,7 +44,8 @@ export function leftovers(state, sunday) {
   return list.sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 const named = (t, how) => (how === 'b' && !t.endsWith(STEP) ? t.slice(0, 200 - STEP.length) + STEP : t);
-export function decide(state, sunday, v, now) {
+// `on` is the night it is done: the Sunday itself, or a later day of that week.
+export function decide(state, sunday, v, now, on = sunday) {
   for (const { id, t } of leftovers(state, sunday)) {
     const how = v[id];
     if (!how) continue;
@@ -53,8 +54,7 @@ export function decide(state, sunday, v, now) {
     if (next.t !== old.t || next.w !== old.w || !!next.gone !== !!gone) state.tactics[id] = { ...next, u: Math.max(now, (old.u || 0) + 1) };
     // Lines already planned from it this week follow: renamed with it, or cleared when it is dropped.
     // A line in his own words is left as he wrote it, and only lets go of a dropped tactic.
-    for (let i = 1; i <= 6; i++) {
-      const key = addDays(sunday, i);
+    for (let key = addDays(on, 1); key <= addDays(sunday, 6); key = addDays(key, 1)) {
       dayItems(state, key).forEach((it, n) => {
         if (it.w !== id || it.done) return;
         if (how === 'c') setItem(state, key, n, it.t === old.t ? { t: '', g: '', at: '' } : { w: '' }, now);
@@ -71,8 +71,8 @@ export function tooMany(state, sunday, v) {
   return Math.min(kept, Math.max(0, own(state, sunday).length + kept - MAX_TACTICS));
 }
 // What Monday can start with: what is already written there, what was kept, then the week's own tactics.
-export function jobs(state, sunday, v) {
-  const mon = dayItems(state, addDays(sunday, 1))[0], left = leftovers(state, sunday), out = [];
+export function jobs(state, sunday, v, on = sunday) {
+  const mon = dayItems(state, addDays(on, 1))[0], left = leftovers(state, sunday), out = [];
   const add = (t, g, w) => { t = t.trim(); if (t && !out.some((x) => x.t === t || (w && x.w === w))) out.push({ t, g: g || '', w: w || '' }); };
   const kept = left.filter((l) => v[l.id] !== 'c').map((l) => ({ ...l, t: named(l.t, v[l.id]) }));
   const same = left.find((l) => l.id === mon.w);
@@ -84,8 +84,8 @@ export function jobs(state, sunday, v) {
   return out.slice(0, MAX_TACTICS);
 }
 // Dated things in the next two weeks. Weekly repeats are the normal load, so they stay out.
-export function comingUp(state, sunday) {
-  const all = duties(state, addDays(sunday, 1), addDays(sunday, 14)), end = addDays(sunday, 6), soon = (e) => e.kind === 'prep' && e.date <= end;
+export function comingUp(state, sunday, on = sunday) {
+  const all = duties(state, addDays(on, 1), addDays(on, 14)), end = addDays(sunday, 6), soon = (e) => e.kind === 'prep' && e.date <= end;
   const main = all.filter((e) => e.kind !== 'prep' && !e.cont && !WEEKLY.includes(e.repeat));
   const own = (p, e) => p.id && p.id === e.id && p.orig === e.orig;
   return [

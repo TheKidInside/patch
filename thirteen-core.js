@@ -3,8 +3,8 @@
 // State: { v, goals:{id:goal}, days:{'YYYY-MM-DD':{items:[{t,g,done, w,at,f}],u}}, parked:{id:{t,u,gone}},
 //          years:{'YYYY':{t,u}}, tactics:{id:{w:sunday,t,g,u,gone}}, drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u}},
 //          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,cost:1-100,why,prep:[{t,n}],ex:{original:''|movedTo}}},
-//          checks:{'YYYY-MM-DD':{s,n,sure,fix,j,u}} (the nightly check, see check-core.js),
-//          resets:{sunday:{glad,v,her,sure,fix,ex,q,d,u}} (Sunday's reset, see week-core.js),
+//          checks:{'YYYY-MM-DD':{s,n,ok,fix,j,ga,gr,u}} (the nightly check, see check-core.js),
+//          resets:{sunday:{glad,v,her,ex,q,d,u}} (Sunday's reset, see week-core.js),
 //          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}}, settings:{start,awayFrom,awayTo,u} }
 // Every record carries `u` (when it last changed). Two copies merge record by record, newest wins,
 // so a tab that has been open for a week cannot wipe what another device saved since.
@@ -56,7 +56,7 @@ export function dayItems(state, key) {
   return [0, 1, 2].map((i) => ({ t: saved[i]?.t || '', g: saved[i]?.g || '', done: !!saved[i]?.done, w: saved[i]?.w || '', at: saved[i]?.at || '', f: saved[i]?.f || '', u: saved[i]?.u || 0 }));
 }
 // A line keeps its tactic while it still shares a main word with it. Rewritten into something else, it lets go.
-function sameJob(a, b) {
+export function sameJob(a, b) {
   const split = (v) => v.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const long = split(b).filter((w) => w.length > 3), want = long.length ? long : split(b), have = new Set(split(a));
   return !want.length || want.some((w) => have.has(w));
@@ -444,7 +444,8 @@ export function clean(raw) {
     marks: cleanMap(s.marks, isPair, (m) => (real(m.v) ? { v: m.v, u: num(m.u) } : null)),
     checks: cleanMap(s.checks, isDate, (c) => {
       const whole = (k, max) => (Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= max ? { [k]: c[k] } : {});
-      return { ...(typeof c.s === 'boolean' ? { s: c.s } : {}), ...whole('n', 3), ...whole('sure', 10), ...words('fix', c.fix, 120), ...words('j', c.j, 200), u: num(c.u) };
+      return { ...(typeof c.s === 'boolean' ? { s: c.s } : {}), ...whole('n', 3), ...(c.ok === true ? { ok: true } : {}), ...whole('sure', 10), ...words('fix', c.fix, 120), ...words('j', c.j, 200),
+        ...(typeof c.ga === 'string' && Object.hasOwn(AREAS, c.ga) ? { ga: c.ga } : {}), ...words('gr', c.gr, 200), u: num(c.u) };
     }),
     resets: cleanMap(s.resets, (k) => isDate(k) && weekStart(k) === k, (r) => {
       const v = isObj(r.v) ? Object.entries(r.v).filter(([id, how]) => isId(id) && ['a', 'b', 'c'].includes(how)).slice(0, 40) : [];

@@ -1,5 +1,5 @@
 // Sunday's reset: pure logic, no DOM. One record a week in state.resets, by its Sunday:
-//   { glad, v: { tacticId: 'a' keep | 'b' only the first step | 'c' drop }, her: talked about her week, sure: 0-10, fix, ex: [extras done], q: true for the two-tap version, d: the day it was done if later than Sunday, u }
+//   { glad, v: { tacticId: 'a' keep | 'b' only the first step | 'c' drop }, her: talked about her week, ex: [extras done], q: true for the two-tap version, d: the day it was done if later than Sunday, u }
 // Monday's must-do (the next day's, when done late) is written on the day line and the leftovers on the tactics themselves, so nothing is stored twice.
 import { MAX_TACTICS, addDays, dateOf, dayItems, drivesIn, duties, goalList, setItem, tacticDone, tacticsFor, weekStart } from './thirteen-core.js';
 import { PARTS, started } from './check-core.js';

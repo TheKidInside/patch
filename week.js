@@ -1,16 +1,15 @@
-// Sunday's reset: last week, the week ahead, one question if unsure. On Sundays it takes the place of the nightly check.
+// Sunday's reset: last week, then the week ahead. On Sundays it takes the place of the nightly check.
 // thirteen.js owns the data and the screen, as it does for check.js, and the look comes from there too.
 import * as T from './thirteen-core.js';
 import * as C from './check-core.js';
 import * as W from './week-core.js';
 import { TIMES, parts } from './check.js';
 
-const FIXES = ['Do only the first step this week', 'Drop one other thing', 'Ask someone to help'];
 const EXTRAS = ['Clear the desk', 'Workout clothes', 'Homeschool things', 'Phone out of reach'];
 
 export function createWeek({ state, save, open, root, newId, todayKey, evening, esc, fmt }) {
   const { opt, big, quiet, page } = parts(esc);
-  let a = null;                // answers being tapped: { day: the week's Sunday, on: the night it is done, step, touched, glad, v, her, t, g, w, own, at, sure, fix, ex, miss, addT, addD, asked, quick, kept }
+  let a = null;                // answers being tapped: { day: the week's Sunday, on: the night it is done, step, touched, glad, v, her, t, g, w, own, at, miss, addT, addD, quick, kept }
 
   // The day the must-do is for: Monday, or tomorrow when the reset is done later in the week.
   const target = () => T.addDays(a.on, 1);
@@ -23,8 +22,6 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
     const r = rec() || {}, m = monday(), has = (k) => a.touched.has(k);
     if (!has('glad')) a.glad = r.glad || '';
     if (!has('her')) a.her = r.her ?? null;
-    if (!has('sure')) a.sure = r.sure ?? null;
-    if (!has('fix')) a.fix = r.fix || '';
     if (!has('job')) Object.assign(a, { t: m.t.trim(), g: m.g, w: m.w, own: '' });
     if (!has('at')) a.at = m.at;
     a.v = { ...r.v, ...(a.quick ? {} : a.tapped) };           // the two-tap version decides nothing about leftovers
@@ -41,7 +38,7 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
     if (a && a.on !== on && !a.touched.size) a = null;       // left open untouched: it moves on by itself
     if (!a && canOpen()) {
       const r = state().resets[day];
-      a = { day, on, step: r ? 'done' : 'back', touched: new Set(), tapped: {}, quick: !!r?.q, miss: r && !r.q ? 'all' : '', addT: '', addD: '', asked: false, kept: '' };
+      a = { day, on, step: r ? 'done' : 'back', touched: new Set(), tapped: {}, quick: !!r?.q, miss: r && !r.q ? 'all' : '', addT: '', addD: '', kept: '' };
     }
     if (a) refresh();
   }
@@ -55,7 +52,7 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
       const over = W.tooMany(state(), a.day, a.v);
       return [!a.glad && W.gladChoices(state(), a.day).length && 'glad about', left().some((l) => !a.v[l.id]) && 'what’s left', over && `drop ${over} more (${T.MAX_TACTICS} tactics at most)`].filter(Boolean);
     }
-    return [!a.miss && 'next two weeks', a.miss === 'add' && !(a.addT.trim() && goodDate(a.addD)) && 'what is missing, and its date', a.her === null && 'her week', job, !a.at && 'time', a.sure === null && 'how sure'].filter(Boolean);
+    return [!a.miss && 'next two weeks', a.miss === 'add' && !(a.addT.trim() && goodDate(a.addD)) && 'what is missing, and its date', a.her === null && 'her week', job, !a.at && 'time'].filter(Boolean);
   }
   function store() {
     refresh();
@@ -67,7 +64,7 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
         s.duties[key] = T.clean({ duties: { [key]: { title: a.addT.trim(), date: a.addD, u: now } } }).duties[key];
         Object.assign(a, { miss: 'all', addT: '', addD: '' });
       }
-      W.setReset(s, a.day, { glad: a.glad || undefined, v: Object.keys(a.v).length ? { ...a.v } : undefined, her: a.her, sure: a.sure, fix: a.fix || undefined, q: undefined, d }, now);
+      W.setReset(s, a.day, { glad: a.glad || undefined, v: Object.keys(a.v).length ? { ...a.v } : undefined, her: a.her, q: undefined, d }, now);
     } else if (!rec() || rec().q) {
       // The one thing comes along to this week. The other leftovers are asked about at the next full reset.
       const v = { ...a.v, ...(left().some((l) => l.id === a.w) ? { [a.w]: a.v[a.w] || 'a' } : {}) };
@@ -77,7 +74,7 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
     const mine = a.touched.has('job') && C.wrote(s, a.on, a.t);
     a.kept = C.planNext(s, a.on, { t: a.t, g: a.g, w: a.w, at: a.at, f: a.t === monday().t.trim() ? monday().f : '' }, now, newId(), !late()) || a.kept;
     // Only on Sunday is this the night's check too. Later in the week the nightly check still comes.
-    if (!late()) C.setCheck(s, a.day, { ...(full ? { sure: a.sure } : {}), ...(mine ? { j: a.t } : {}) }, now);
+    if (!late()) C.setCheck(s, a.day, { ok: true, ...(mine ? { j: a.t } : {}) }, now);
     a.touched.clear(); a.tapped = {};
     save();
   }
@@ -115,16 +112,14 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
         ${row('two', opt('All there', a.miss === 'all', 'wkmiss', 'data-v="all"') + opt('Add one', a.miss === 'add', 'wkmiss', 'data-v="add"'))}</section>
       <section><h2>Did you ask your wife about her week?</h2>${row('two', opt('Yes', a.her === true, 'wkher', 'data-v="1"') + opt('Not yet', a.her === false, 'wkher', 'data-v="0"'))}</section>
       ${pick(list)}
-      <section><h2>How sure are you that you’ll do it?</h2>${row('six', Array.from({ length: 11 }, (_, i) => opt(String(i), a.sure === i, 'wksure', `data-v="${i}"`)).join(''))}</section>
       ${end(quiet('Back to last week', 'wkback'))}`);
   }
   const tired = (list) => page('', `${head('Just one thing')}<p>Two taps. That counts as your reset.</p>${pick(list)}${end(quiet('Do the full reset', 'wkback'))}`);
-  const ask = () => page('blue', `<p>You said ${a.sure} out of 10</p><h1 tabindex="-1">What would make it a 7?</h1>${row('', FIXES.map((l, i) => opt(l, false, 'wkfix', `data-v="${i}"`, 'left', i)).join(''))}${quiet('Not tonight', 'wkskip')}`);
   function done() {
     const r = rec() || {}, day = T.addDays(r.d || a.day, 1), m = T.dayItems(state(), day)[0], ex = r.ex || [];
     const over = (r.d || a.day) !== a.on;       // its night has passed: something to read, not to change
     return page('dark', `<p>That’s it. This week:</p><div class="t13c-mid"><h1 class="t13c-job" tabindex="-1">${esc(m.t)}</h1><p><b>${over ? `Set for ${fmt(day, { weekday: 'long' })}` : `Starts ${word()}`}${m.at ? ', ' + esc(m.at) : ''}</b></p>
-        ${r.fix ? `<p>To make it surer: ${esc(r.fix[0].toLowerCase() + r.fix.slice(1))}</p>` : ''}${r.her === false && !over ? '<p>Before bed: ask your wife about her week</p>' : ''}${r.glad ? `<p class="t13c-soft">Glad about: ${esc(r.glad)}</p>` : ''}${a.kept ? `<p class="t13c-soft">${esc(a.kept)}</p>` : ''}</div>
+        ${r.her === false && !over ? '<p>Before bed: ask your wife about her week</p>' : ''}${r.glad ? `<p class="t13c-soft">Glad about: ${esc(r.glad)}</p>` : ''}${a.kept ? `<p class="t13c-soft">${esc(a.kept)}</p>` : ''}</div>
       ${over ? big('Close', 'wkhome') : `<section><h2>Only if there’s energy</h2>${row('two', EXTRAS.map((l, i) => opt(l, ex.includes(i), 'wkextra', `data-v="${i}"`)).join(''))}</section>
       <p class="t13c-soft">${late() ? 'Tonight’s check still comes this evening.' : 'This is tonight’s check too. Monday’s must-do is set.'}</p>
       ${big(late() ? 'Close' : 'Good night', 'wkhome')}<div class="t13-between">${quiet('Change my answers', 'wkedit')}${quiet('What the numbers show', 'cknumbers')}</div>`}`);
@@ -136,7 +131,6 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
     begin();
     if (!a) return '';
     if (a.step === 'back') return back();
-    if (a.step === 'ask') return ask();
     if (a.step === 'done') return done();
     const list = refresh();
     return a.step === 'tired' ? tired(list) : ahead(list);
@@ -174,19 +168,14 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
     wkher: (el) => set('her', { her: el.dataset.v === '1' }),
     wkjob: (el) => set('job', { t: el.textContent, g: el.dataset.g, w: el.dataset.w, own: '' }),
     wktime: (el) => set('at', { at: el.textContent }),
-    wksure: (el) => set('sure', { sure: +el.dataset.v }),
     wkdone: () => {
       if (missing().length) return false;
       a.kept = '';
-      if (!a.quick && a.sure >= 7) set('fix', { fix: '' });
-      const unsure = !a.quick && a.sure < 7 && !a.asked;
       store();
-      go(unsure ? 'ask' : 'done', { asked: true });
+      go('done');
       open('week');
     },
-    wkfix: (el) => { set('fix', { fix: FIXES[+el.dataset.v] }); store(); go('done'); open('week'); },
-    wkskip: () => { go('done'); open('week'); },
-    wkedit: () => { go(a.quick ? 'tired' : 'back', { asked: false, miss: a.quick ? '' : 'all' }); open('week'); },
+    wkedit: () => { go(a.quick ? 'tired' : 'back', { miss: a.quick ? '' : 'all' }); open('week'); },
     wkextra: (el) => {
       const i = +el.dataset.v, ex = rec()?.ex || [];
       W.setReset(state(), a.day, { ex: ex.includes(i) ? ex.filter((x) => x !== i) : [...ex, i].sort() }, Date.now());

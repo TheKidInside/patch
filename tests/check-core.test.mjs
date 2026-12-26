@@ -30,12 +30,38 @@ test('started: ticked means started, silence is not a no', () => {
   assert.equal(C.started(s, D), true);
 });
 
+test('gratitude survives checking and merging, an unknown area is dropped', () => {
+  const s = T.emptyState(); C.setCheck(s, D, { ga: 'family', gr: 'Dinner', sure: 8 }, 3);
+  assert.deepEqual(T.merge(T.emptyState(), JSON.parse(JSON.stringify(s))).checks[D], { ga: 'family', gr: 'Dinner', sure: 8, u: 3 });
+  assert.deepEqual(T.clean({ checks: { [D]: { ga: 'toString', gr: ' ', u: 1 } } }).checks[D], { u: 1 });
+});
+test('three lines: only touched ones are written, the rest and newer edits stay', () => {
+  const s = T.emptyState(), N = '2027-01-22', L = (t, seen = '', w = '') => ({ t, g: '', w, f: '', seen }), names = () => T.dayItems(s, N).map((i) => i.t);
+  let id = 0; const plan = (lines, at = '08:00') => C.planDay(s, D, lines, at, ++id + 10, () => 'p' + id);
+  T.setItem(s, N, 1, { t: 'Gym', done: true }, 1);
+  assert.equal(plan([L('Report'), null, null]), '');
+  assert.deepEqual([names(), T.dayItems(s, N)[0].at, T.dayItems(s, N)[1].done], [['Report', 'Gym', ''], '08:00', true]);
+  plan([L('Gym', 'Report'), L('Report', 'Gym'), null]);
+  assert.deepEqual([names(), T.dayItems(s, N)[0].done], [['Gym', 'Report', ''], true], 'a swap keeps the tick');
+  assert.match(plan([L('Bank', 'something older'), null, null]), /Gym.*line 3/);
+  assert.deepEqual(names(), ['Bank', 'Report', 'Gym']);
+  assert.match(plan([null, L('Milk', 'older'), null]), /Report.*parking/);
+  assert.equal(Object.values(s.parked)[0].t, 'Report');
+  plan([null, L('Bank', 'Milk'), null]);
+  assert.deepEqual(names(), ['Bank', '', 'Gym'], 'the same thing twice is kept once');
+  plan([L('Gym', 'Bank'), null, null]); assert.deepEqual([names(), T.dayItems(s, N)[0].done], [['Gym', '', ''], true], 'typed higher up, it moves there');
+  const u = s.days[N].u; plan([null, null, null]); assert.equal(s.days[N].u, u, 'nothing changed, nothing written');
+  plan([null, null, null], '09:00'); assert.equal(T.dayItems(s, N)[0].at, '09:00');
+});
+test('finished: new checks and old ones', () => {
+  const s = T.emptyState(); C.setCheck(s, D, { s: true, n: 0 }, 1); assert.equal(C.finished(s, D), false);
+  C.setCheck(s, D, { ok: true }, 2); assert.equal(C.finished(T.clean(s), D), true);
+  C.setCheck(s, '2027-01-20', { sure: 0 }, 2); assert.equal(C.finished(s, '2027-01-20'), true);
+});
 test('one question at most, and only when an answer calls for it', () => {
   const s = T.emptyState(), ask = (a) => C.signal(s, D, { s: true, n: 0, sure: 8, ...a });
   assert.equal(ask({}), '');
-  assert.equal(ask({ sure: 7 }), '');
-  assert.equal(ask({ sure: 6 }), 'unsure');
-  assert.equal(ask({ sure: 0, n: 3 }), 'unsure');
+  assert.equal(ask({ sure: 0 }), '', 'how sure is no longer asked');
   assert.equal(ask({ n: 3 }), 'drift');
   assert.equal(ask({ s: false }), '', 'one no is not a pattern');
   C.setCheck(s, '2027-01-19', { s: false }, 1);
@@ -86,7 +112,6 @@ test('the numbers: counts add up, and a pattern needs enough days on both sides'
   r = C.numbers(s, D);
   assert.deepEqual(r.found, { best: 'Morning', worst: 'Afternoon' });
   assert.deepEqual(r.byTime.map((x) => [x.name, x.n, x.of]), [['Morning', 4, 5], ['Afternoon', 0, 3]]);
-  assert.deepEqual(r.bySure.map((x) => [x.n, x.of]), [[4, 5], [0, 3]]);
   assert.equal(r.drifts, 8);
   assert.equal(C.numbers(T.emptyState(), D).answered, 0);
 });

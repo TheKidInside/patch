@@ -271,9 +271,11 @@ Think of two doors into one room. The 13 weeks and Plan buttons both open `#view
 A dashboard, not a passenger: a few taps every night, and a question only when a number calls for one.
 
 - **Files:** `check-core.js` holds the rules (no DOM, tested in `tests/check-core.test.mjs`). `check.js` draws three full screens (the check, the two-minute timer, the numbers). `thirteen.js` still owns the data and hands `check.js` what it needs through `createCheck({...})`.
-- **Data:** `checks['YYYY-MM-DD'] = { s, n, sure, fix, j, u }`: started, drifts (3 means 3 or more), how sure about tomorrow, tonight's barrier, and the must-do the check wrote. Tomorrow's must-do, time and first move (`f`) are written on tomorrow's day line, so nothing is stored twice.
+- **Data:** `checks['YYYY-MM-DD'] = { s, n, ok, fix, j, u }`: started, drifts (3 means 3 or more), finished, tonight's barrier, and (Sunday's reset only) the must-do it wrote. Checks from before this change have `sure` in place of `ok`. Tomorrow's must-do, time and first move (`f`) are written on tomorrow's day line, so nothing is stored twice.
+- **Three things:** `planDay()` writes tomorrow's three lines. Only lines touched on this screen are written, and a line another device wrote meanwhile moves down or to the parking box.
+- **Grateful for:** `ga` (one of the five areas) and `gr` (the thing). The area is needed for Done, the thing is optional. The numbers screen lists the last two weeks.
 - **Two devices:** only answers tapped on this screen are saved; the rest follow the record, so an open check never undoes a newer edit. A must-do you had already written for tomorrow moves to a free line, or to the parking box.
-- **One question at most:** `signal()` returns `stuck` (two days running not started), `unsure` (under 7), `drift` (3+), or nothing. A blank night is not a "no".
+- **One question at most:** `signal()` returns `stuck` (two days running not started), `drift` (3+), or nothing. A blank night is not a "no".
 - **The night ends at 4 am:** `checkDay()` gives the day before until then.
 - **The timer** stores its end time, so a locked phone or a redraw does not stretch the two minutes. Pressing Start records "started".
 - **The numbers** name a pattern only with three or more days on both sides and a gap of 40 points.
@@ -283,10 +285,10 @@ A dashboard, not a passenger: a few taps every night, and a question only when a
 The nightly check is the daily glance at the dashboard; this is the weekly stop at the petrol station. On Sundays (until 4 am on Monday) it takes the nightly check's place.
 
 - **Files:** `week-core.js` holds the rules (tested in `tests/week-core.test.mjs`), `week.js` draws the screens. It borrows its buttons and pages from `parts()` in `check.js`.
-- **Data:** `resets['<that Sunday>'] = { glad, v, her, sure, fix, ex, q, u }`. `v` says per unfinished tactic: `a` keep, `b` only the first step, `c` drop. `q` marks the two-tap version.
+- **Data:** `resets['<that Sunday>'] = { glad, v, her, ex, q, u }`. `v` says per unfinished tactic: `a` keep, `b` only the first step, `c` drop. `q` marks the two-tap version.
 - **What it changes:** a kept tactic moves to this week, a dropped one is flagged as gone, a missing date becomes a duty, and Monday's must-do goes through `planNext()`. It all happens on Done, so closing half way changes nothing.
 - **Changing answers:** decided tactics stay in the list through `v`, so Drop can go back to Keep.
 - **Nothing gets stranded:** leftovers go back to the last full reset, four weeks at most. The two-tap version moves only the job you picked.
 - **The Reset page:** `go('reset')` opens it through `Thirteen.openReset()`, like Plan. `status()` in `check.js` and `week.js` says what each row can do. `openScreen()` remembers where a check was opened from, so Close leads back there.
 - **Done late:** Monday to Friday, `d` holds the day it was done. The must-do goes to the next day, and the nightly check still comes.
-- **How sure** is also written to Sunday's `checks` record, so the numbers screen counts Monday like any other day.
+- **How sure** (0 to 10) was asked in both checks until 27 December 2026. Old `sure` and `fix` values are kept but no longer shown.

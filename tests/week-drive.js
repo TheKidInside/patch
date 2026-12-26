@@ -43,15 +43,14 @@ export async function run(h) {
   type($('[data-week="addD"]'), '2027-01-28'); act('wkher', 0);
   check('typing survives a tap elsewhere', $('[data-week="addT"]').value === 'Dentist' && $('[data-week="addD"]').value === '2027-01-28');
   fits('the week ahead');
-  pick('wkjob', 'Book the "big" <b>venue</b>: first step'); pick('wktime', '08:00'); act('wksure', 5); act('wkdone'); await settle();
-  check('under 7 asks one question', /You said 5 out of 10/.test(text()) && /What would make it a 7/.test(text())); fits('the question');
-  act('wkfix', 0); await settle();
+  pick('wkjob', 'Book the "big" <b>venue</b>: first step'); pick('wktime', '08:00'); act('wkdone'); await settle();
+  check('nothing asks how sure any more', !/how sure|out of 10/i.test(text()) && !!$('.t13-check.dark'));
   let s = saved();
   check('Monday is set with its tactic', mon().t === 'Book the "big" <b>venue</b>: first step' && mon().w === 't1' && mon().g === 'g1' && mon().at === '08:00', JSON.stringify(mon()));
   check('tactics moved and dropped', s.tactics.t1.w === S && s.tactics.t2.gone === true);
   check('the missing date is in the plan, once', Object.values(s.duties).filter((d) => d.title === 'Dentist' && d.date === '2027-01-28').length === 1);
-  check('the record is saved', s.resets[S].glad === 'Full workout' && s.resets[S].her === false && s.resets[S].sure === 5 && /first step/.test(s.resets[S].fix) && s.checks[S].sure === 5, JSON.stringify(s.resets));
-  check('the end screen says it all', /Starts Monday, 08:00/.test(text()) && /To make it surer: do only the first step/.test(text()) && /Before bed/.test(text()) && /Glad about: Full workout/.test(text()), text());
+  check('the record is saved', s.resets[S].glad === 'Full workout' && s.resets[S].her === false  && s.checks[S].ok === true, JSON.stringify(s.resets));
+  check('the end screen says it all', /Starts Monday, 08:00/.test(text()) && /Before bed/.test(text()) && /Glad about: Full workout/.test(text()), text());
   fits('the end');
   act('wkextra', 2); act('wkextra', 0); act('wkextra', 2); await settle();
   check('extras are kept', JSON.stringify(saved().resets[S].ex) === '[0]');
@@ -61,17 +60,17 @@ export async function run(h) {
   // changing answers
   act('wkopen'); act('wkedit'); keep('t1', 'c'); keep('t2', 'a'); act('wknext');
   check('dropping the chosen job asks for another', /Still to tap: what matters/.test(text()), text());
-  type($('[data-week="job"]'), 'Call the bank'); act('wksure', 9); act('wkdone'); await settle();
+  type($('[data-week="job"]'), 'Call the bank'); act('wkdone'); await settle();
   s = saved();
-  check('sure asks nothing, and the old fix goes', !!$('.t13-check.dark') && !s.resets[S].fix);
+  check('Done leads straight to the end', !!$('.t13-check.dark'));
   check('answers can be changed', s.tactics.t1.gone === true && !s.tactics.t2.gone && s.tactics.t2.w === S && mon().t === 'Call the bank' && !mon().w && !s.days[MON].items[1].t, JSON.stringify(s.days[MON]));
   check('the date is not added twice', Object.values(s.duties).filter((d) => d.title === 'Dentist').length === 1);
 
   // another device
   act('wkedit'); act('wknext');
   const other = JSON.parse(JSON.stringify(saved())); Object.assign(other.days[MON].items[0], { t: 'From the PC', at: '13:30', u: Date.now() + 1 }); put(other); await sleep(80);
-  act('wksure', 8); act('wkdone'); await settle();
-  check('a newer edit from another device stays', mon().t === 'From the PC' && mon().at === '13:30' && saved().resets[S].sure === 8, JSON.stringify(mon()));
+  act('wkdone'); await settle();
+  check('a newer edit from another device stays', mon().t === 'From the PC' && mon().at === '13:30', JSON.stringify(mon()));
 
   // the two-tap version, on a clean week
   act('wkhome');
@@ -128,11 +127,11 @@ export async function late(h) {
   check('what was tapped on Sunday is still there', /Carry on where you stopped/.test(text()), text());
   act('wkopen'); press('[data-id="t1"][data-v="a"]'); press('[data-id="t2"][data-v="c"]'); act('wknext');
   check('it asks about tomorrow, not Monday', /When does it start tomorrow/.test(text()), text());
-  act('wkmiss', 'all'); act('wkher', 1); pick('wkjob', 'Outline the sermon'); pick('wktime', '08:00'); act('wksure', 8); act('wkdone'); await settle();
+  act('wkmiss', 'all'); act('wkher', 1); pick('wkjob', 'Outline the sermon'); pick('wktime', '08:00'); act('wkdone'); await settle();
   let s = saved();
   check('the must-do is on Wednesday', s.days[WED].items[0].t === 'Outline the sermon' && s.days[WED].items[0].w === 't3' && !s.days[MON], JSON.stringify(s.days));
-  check('the record belongs to its Sunday', s.resets[S].d === TUE && s.resets[S].sure === 8 && !s.resets[TUE] && s.tactics.t1.w === S);
-  check('the nightly check is still open', s.checks[TUE]?.sure === undefined && s.checks[S]?.sure === undefined && /Starts tomorrow, 08:00/.test(text()) && /still comes this evening/.test(text()), text());
+  check('the record belongs to its Sunday', s.resets[S].d === TUE && !s.resets[TUE] && s.tactics.t1.w === S);
+  check('the nightly check is still open', !s.checks[TUE]?.ok && !s.checks[S]?.ok && /Starts tomorrow, 08:00/.test(text()) && /still comes this evening/.test(text()), text());
   act('wkhome'); check('Reset says it is done', /Done. Wednesday 08:00 Outline the sermon/.test(text()) && !!$('[data-act="ckopen"].first'), text());
   window.__addDays(1); window.go('t13'); nav.click(); act('wkopen');
   check('later it can be read, not changed', /Set for Wednesday, 08:00/.test(text()) && !$('[data-act="wkedit"]') && !$('[data-act="wkextra"]'), text());
@@ -145,7 +144,7 @@ export async function late(h) {
 
   // the nightly check first, then a late reset the same evening
   act('wkhome'); window.__addDays(6); window.go('t13'); nav.click();                              // Monday the 8th
-  act('ckopen'); type($('[data-check="job"]'), 'Nightly job'); type($('[data-check="at"]'), '08:00'); act('cksure', 9);
+  act('ckopen'); act('ckarea', 'work'); type($('[data-check="l0"]'), 'Nightly job'); type($('[data-check="at"]'), '08:00');
   if ($('[data-act="ckstart"]')) { act('ckstart', 1); act('ckdrift', 0); } act('ckdone'); act('ckhome');
   act('wkopen'); act('wktired'); type($('[data-week="job"]'), 'Late reset job'); act('wkdone'); await settle();
   s = saved();
@@ -167,6 +166,6 @@ export async function shot({ mode, view, press, settle, sleep }) {
   act('wkopen'); press('[data-k="wkglad-1"]'); press('[data-id="t1"][data-v="b"]'); if (/back/.test(mode)) return;
   if (/tired/.test(mode)) { act('wktired'); press('[data-k="wkjob-0"]'); return; }
   press('[data-id="t2"][data-v="c"]'); act('wknext'); if (/add/.test(mode)) act('wkmiss', 'add'); else act('wkmiss', 'all');
-  act('wkher', 0); press('[data-k="wkjob-0"]'); press('[data-k="wktime-08:00"]'); act('wksure', 5); if (/ahead|add/.test(mode)) return;
-  act('wkdone'); if (/ask/.test(mode)) return; act('wkfix', 0); act('wkextra', 0);
+  act('wkher', 0); press('[data-k="wkjob-0"]'); press('[data-k="wktime-08:00"]'); if (/ahead|add/.test(mode)) return;
+  act('wkdone'); act('wkextra', 0);
 }

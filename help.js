@@ -12,7 +12,7 @@ export const GUIDE = {
       ['Done', 'Ticks the task. If it has a goal, that goal moves one step. Tap again to undo.'],
       ['Carry over', 'Shows when your last must-do was not finished. One tap brings it to today.'],
       ['At', 'The time you will do the must-do. A time makes it far more likely to happen.'],
-      ['Tonight’s check', 'Five taps: did you start, how often you drifted, tomorrow’s must-do, its time, and how sure you are. It asks one more question only when an answer calls for it.'],
+      ['Tonight’s check', 'Did you start, how often you drifted, what you are grateful for, and 3 things for tomorrow. The first is your must-do and gets a time; the other two are optional. It asks one more question only when an answer calls for it.'],
       ['Sunday’s reset', 'Takes the place of the nightly check on Sundays. Look back at last week, decide what happens to unfinished tactics, then set Monday’s must-do. “Tired?” makes it two taps.'],
       ['Start two minutes', 'Starts a timer on your must-do. Pressing it answers tonight’s first question, and “I drifted, back now” counts for the second.'],
       ['What the numbers show', 'At the end of the check. When you start best, over the last two weeks. It says so if there are too few days to tell.'],
@@ -41,7 +41,8 @@ export const GUIDE = {
     why: 'The daily and the weekly check in one place. A short look back, then one clear next thing.',
     start: 'In the evening, open Tonight’s check. On Sunday, open Sunday’s reset instead.',
     items: [
-      ['Tonight’s check', 'Five taps, Monday to Saturday. It sets tomorrow’s must-do and its time.'],
+      ['Tonight’s check', 'Monday to Saturday. It sets up to 3 things for tomorrow. The first is your must-do, with its time.'],
+      ['Grateful for', 'Tap the area. Writing what it was is optional. The last two weeks are listed under “What the numbers show”.'],
       ['Sunday’s reset', 'Look back at last week, decide what happens to unfinished tactics, then set Monday’s must-do. “Tired?” makes it two taps.'],
       ['Missed Sunday', 'Do it any day until Friday. It then sets tomorrow’s must-do, and the nightly check still comes that evening.'],
       ['Close', 'Leaves your plan as it was. The weekly answers you already tapped stay until you reload the app.'],

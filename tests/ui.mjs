@@ -31,23 +31,26 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
 const edge = (args) => new Promise((resolve, reject) => execFile(EDGE,
-  ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${path.join(out, 'profile-' + Math.random().toString(36).slice(2))}`, '--virtual-time-budget=40000', ...args],
+  ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${path.join(out, 'profile-' + Math.random().toString(36).slice(2))}`, '--virtual-time-budget=150000', ...args],
   { maxBuffer: 20e6, timeout: 90000 }, (e, stdout) => (e ? reject(e) : resolve(stdout))));
 
 let failed = 0;
-for (const [name, size] of [['desk', '1360,1000'], ['phone', '500,900']]) {
+const runs = [['desk', '1360,1000'], ['phone', '500,900']];
+const shots = [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['plan', '1500,1500'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900'], ['table', '1360,1100'], ['phoneplan', '500,1900'], ['phonetable', '500,2400'], ['blankplan', '1500,1500'], ['blanktable', '1360,1100'], ['editplan', '1360,1500']];
+const jobs = runs.map(([name, size]) => async () => {
   const dom = await edge([`--window-size=${size}`, '--dump-dom', `${base}?run=${name}`]);
   const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
   const text = m ? m[1].replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&') : 'FAIL the driver never finished';
   console.log(`\n[${name}]\n${text}`);
   failed += (text.match(/^FAIL/gm) || []).length;
-}
+});
 if (process.argv[2] === 'shots') {
-  for (const [shot, size] of [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900']]) {
-    await edge([`--window-size=${size}`, `--screenshot=${path.join(out, shot + '.png')}`, `${base}?shot=${shot}`]);
-  }
-  console.log('\nscreenshots in ' + out);
+  for (const [shot, size] of shots) jobs.push(() => edge([`--window-size=${size}`, `--screenshot=${path.join(out, shot + '.png')}`, `${base}?shot=${shot}`]));
+  for (const shot of ['plan', 'squares', 'table', 'blankplan', 'blanktable']) jobs.push(() => edge([`--print-to-pdf=${path.join(out, shot + '.pdf')}`, '--no-pdf-header-footer', '--window-size=1500,1500', `${base}?shot=${shot}`]));
 }
+// Each job has its own browser profile, so three can run side by side.
+await Promise.all([0, 1, 2].map(async () => { for (let job; (job = jobs.shift());) await job(); }));
+if (process.argv[2] === 'shots') console.log('\nscreenshots in ' + out);
 server.close();
 for (const d of fs.readdirSync(out)) if (d.startsWith('profile-')) fs.rmSync(path.join(out, d), { recursive: true, force: true, maxRetries: 3 });
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');

@@ -1,6 +1,7 @@
 // Thirteen: the 13-week views. Phone opens on Today; PC opens on The line, with Dial and Squares.
 // Saved apart from Patch's own record: localStorage 'thirteen-<uid>' and users/{uid}/thirteen/state.
 import * as T from './thirteen-core.js';
+import { openHelp } from './help.js';
 
 const DESK = window.matchMedia('(min-width: 1024px)');
 let root = null;
@@ -8,16 +9,21 @@ let state = T.emptyState();
 let cloud = null;            // { ref, db, runTransaction, unsub }
 let storeKey = 'thirteen';
 let syncNote = 'Saved on this device only until you are signed in.';
-let tab = 'line';            // PC: line | dial | squares | setup. Phone: line shows Today.
+let tab = 'line';            // PC: line | dial | squares | plan | setup. Phone: line shows Today.
 let selected = null;         // day key; null follows today
 let shownToday = '';
+let toTop = false;           // a new screen starts at its top, not where the last one was scrolled to
 let saveTimer = null;
+const drafts = {};           // typed into a form but not saved yet, by data-k
+let hint = null;             // { k, text }: a short reply beside the control that was just pressed
 let stale = false;           // another device changed something while a field had focus
 
 const todayKey = () => T.keyOf(new Date());
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (key, o) => T.dateOf(key).toLocaleDateString('en-GB', o);
-const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// Always later than the one before, so lists sorted by id keep the order things were added in.
+let lastId = 0;
+const newId = () => (lastId = Math.max(Date.now(), lastId + 1)).toString(36) + Math.random().toString(36).slice(2, 6);
 
 // ── storage ──
 function loadLocal() {
@@ -83,6 +89,8 @@ export function disconnectUser() {
   if (saveTimer) push();
   cloud?.unsub?.();
   cloud = null;
+  undo = null;
+  entry = null;
   state = T.emptyState();
   storeKey = 'thirteen';
 }
@@ -95,9 +103,23 @@ export function importData(data) {
 }
 
 // ── shared pieces ──
+const hintFor = (k) => (hint?.k === k ? `<p class="t13-hint" role="status">${esc(hint.text)}</p>` : '');
+// A press that cannot do anything yet says why and puts the cursor where the answer goes.
+function nudge(k, text, focus) {
+  hint = { k, text };
+  render();
+  root.querySelector(`[data-k="${focus}"]`)?.focus();
+  return false;
+}
 const goalOptions = (goals, cur) => `<option value="">No goal</option>${goals.map((g) => `<option value="${esc(g.id)}"${g.id === cur ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}`;
 
-function dayCard(key, big) {
+// What the must-do is for, one level up.
+function moves(it) {
+  const g = it.t.trim() && T.goalList(state).find((x) => x.id === it.g);
+  return g ? `<p class="t13-muted">${it.w ? 'One of this week’s tactics. ' : ''}Moves ${esc(g.name)}: ${esc(g.title)}</p>` : '';
+}
+
+function dayCard(key, big, plain) {
   const today = todayKey(), isToday = key === today, past = key < today;
   const items = T.dayItems(state, key), goals = T.goalList(state);
   const carry = isToday ? T.carryOver(state, today) : null;
@@ -112,9 +134,10 @@ function dayCard(key, big) {
     return `<div class="t13-item${i ? '' : ' must'}">
       <textarea rows="1" class="t13-text" data-k="text-${i}" data-input="text" data-i="${i}" data-day="${key}" placeholder="${i ? 'If there is room' : 'One must-do'}" aria-label="${name}" maxlength="200">${esc(it.t)}</textarea>
       <div class="t13-item-row">
-        <select data-k="goal-${i}" data-change="goal" data-i="${i}" data-day="${key}" aria-label="Goal for ${name}">${goalOptions(goals, it.g)}</select>
+        ${goals.length ? `<select data-k="goal-${i}" data-change="goal" data-i="${i}" data-day="${key}" aria-label="Goal for ${name}">${goalOptions(goals, it.g)}</select>` : ''}
+        ${i ? '' : `<label class="t13-at">At<input type="time" value="${esc(it.at)}" data-k="at-0" data-change="at" data-i="0" data-day="${key}" aria-label="What time will you do the must-do?"></label>`}
         ${isToday ? `<button type="button" class="t13-done" data-k="done-${i}" data-act="done" data-i="${i}" data-day="${key}" aria-pressed="${it.done}">${it.done ? 'Done ✓' : 'Done'}</button>` : ''}
-      </div>${counting && goals.length && it.done && !goals.some((g) => g.id === it.g) ? '<p class="t13-warn">Not counted: pick a goal</p>' : ''}</div>`;
+      </div>${hintFor('done-' + i)}${counting && goals.length && it.done && !goals.some((g) => g.id === it.g) ? '<p class="t13-warn">Not counted: pick a goal</p>' : ''}${i ? '' : moves(it)}</div>`;
   };
   const body = items.map(row).join('');
   return `<section class="t13-day${big ? ' big' : ''}">
@@ -122,15 +145,17 @@ function dayCard(key, big) {
     ${carry ? `<button type="button" class="t13-carry" data-act="carry">Carry over: ${esc(carry.t)}</button>` : ''}
     ${note ? `<p class="t13-muted">${note}</p>` : ''}
     ${body || '<p>Nothing was written.</p>'}
-    ${isToday && !goals.length ? '<p class="t13-muted">Add your goals so finished items count.</p>' : ''}
+    ${isToday && !goals.length ? `<p class="t13-muted">Add your goals so finished items count.</p>${plain ? '<button type="button" class="t13-btn" data-act="tab" data-tab="setup">Add your goals</button>' : ''}` : ''}
     ${isToday ? '' : '<button type="button" class="t13-btn" data-act="today">Back to today</button>'}
   </section>`;
 }
 
-function parkedBlock() {
+function parkedBlock(plain) {
+  const gate = [28, 56, 91].map((d) => T.keyAt(state, d - 1)).find((d) => d >= todayKey());
   return `<section class="t13-park">
-    <h2>Parked until the next gate</h2>
-    <form data-form="park"><input type="text" name="t" data-k="park" placeholder="Brain dump here" aria-label="Brain dump" maxlength="200" autocomplete="off"><button type="submit">Park</button></form>
+    <h2>${plain ? 'Parking box' : 'Parked until the next gate'}</h2>
+    ${plain ? `<p class="t13-muted">Drop ideas here so they stop distracting you.${gate ? ` Look at them again on ${fmt(gate, { day: 'numeric', month: 'long' })}.` : ''}</p>` : ''}
+    <form data-form="park"><input type="text" name="t" data-k="park" placeholder="Brain dump here" aria-label="Brain dump" maxlength="200" autocomplete="off"><button type="submit">Park</button></form>${hintFor('park')}
     <ul>${T.parkedList(state).map((p) => `<li><span>${esc(p.t)}</span><button type="button" data-act="unpark" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.t)}">Remove</button></li>`).join('')}</ul>
   </section>`;
 }
@@ -143,6 +168,65 @@ function restartNote(today) {
 
 const squareColor = (n, key, today) => n > 1 ? 'two' : n ? 'one' : T.isAway(state, key) ? 'away' : key < today ? 'miss' : 'later';
 
+const helpButton = '<button type="button" class="t13-help" data-act="help" data-k="help" aria-label="What is on this screen?">?</button>';
+
+// ── the chain: year, 13 weeks, week, day on one strip ──
+function chain(p, today) {
+  const year = T.cycleYear(state), aim = state.years[year]?.t.trim(), week = T.weekInfo(state, today), must = T.dayItems(state, today)[0];
+  const tactics = T.tacticsFor(state, T.weekStart(today)), done = tactics.filter((t) => t.done).length;
+  const rung = (label, body, note) => `<div class="t13-rung"><small>${label}</small><b>${body}</b>${note ? `<span>${note}</span>` : ''}</div>`;
+  return `<section class="t13-chain" aria-label="From the year to today">
+    ${rung(year, aim ? esc(aim) : '<button type="button" data-act="tab" data-tab="setup" data-k="aim">Write your aim for the year</button>')}
+    ${rung('These 13 weeks', p.goals.map((g) => esc(g.name)).join(', ') || 'No goals yet', p.goals.length ? `${p.done} of ${p.target} steps` : '')}
+    ${rung(week ? `Week ${week.n}, ${week.name}` : 'This week', tactics.length ? `${done} of ${tactics.length} tactics done` : 'No tactics yet', !tactics.length && week ? `Aim for about ${week.aim}` : '')}
+    ${rung('Today', esc(must.t.trim() || 'No must-do yet'), must.t.trim() ? (must.done ? 'Done' : must.at ? `At ${must.at}` : '') : '')}
+  </section>`;
+}
+
+// ── the week's tactics: picked once a week, pulled onto a day when you do them ──
+function tacticsBlock(today, sel) {
+  const sunday = T.weekStart(sel), current = T.weekStart(today), now = sunday === current, week = T.weekInfo(state, sel);
+  const list = T.tacticsFor(state, sunday), goals = T.goalList(state), onToday = T.dayItems(state, today).map((it) => it.w);
+  const left = now ? T.tacticsFor(state, T.addDays(sunday, -7)).filter((t) => !t.done && !onToday.includes(t.id)) : [];
+  const area = (t) => { const g = goals.find((x) => x.id === t.g); return g ? ` <small>${esc(g.name)}</small>` : ''; };
+  const row = (t) => `<li><span>${esc(t.t)}${area(t)}</span>${t.done ? '<em>Done ✓</em>' : !now ? '' : onToday.includes(t.id) ? '<em>On today</em>' : `<button type="button" data-act="pull" data-id="${esc(t.id)}" data-k="pull-${esc(t.id)}" aria-label="Do today: ${esc(t.t)}">Do today</button>`}${
+    sunday >= current && !t.done ? `<button type="button" data-act="droptactic" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.t)}">×</button>` : ''}</li>`;
+  return `<section class="t13-tactics"><h2 tabindex="-1">${now ? 'This week’s tactics' : 'Tactics for that week'}</h2>
+    <p class="t13-muted">${week ? `${week.name} week: aim for about ${week.aim}. ` : ''}${list.length ? `${list.filter((t) => t.done).length} of ${list.length} done.` : 'Small finishable jobs that move a goal.'}</p>
+    ${list.length ? `<ul>${list.map(row).join('')}</ul>` : ''}
+    ${left.map((t) => `<button type="button" class="t13-carry" data-act="bring" data-id="${esc(t.id)}">Left from last week: ${esc(t.t)}. Bring it here</button>`).join('')}
+    ${sunday >= current && list.length < T.MAX_TACTICS ? `<form data-form="tactic" data-week="${sunday}"><input type="text" name="t" data-k="tt" placeholder="Start with a verb: Draft the page" aria-label="New tactic" maxlength="200" autocomplete="off">
+      ${goals.length ? `<select name="g" data-k="tg" aria-label="Goal for the new tactic">${goalOptions(goals, '')}</select>` : ''}<button type="submit">Add</button></form>` : ''}${hintFor('tactic')}
+  </section>`;
+}
+
+// ── the scoreboard: one card per goal, readable in five seconds ──
+const plainNumber = (v) => String(Math.round(v * 100) / 100);
+function scoreCard(g, s, today) {
+  const { drive: d, result: r } = s, unit = g.unit ? ' ' + esc(g.unit) : '';
+  const word = !s.live ? '' : d ? (!d.target ? 'Vacation week' : d.n >= d.target ? 'Done this week' : d.ok ? 'On track' : `${d.short} to catch up`) : r.ok === null ? 'Not measured yet' : r.ok ? 'On track' : 'Needs a step';
+  const driver = d ? `<div class="t13-drive"><b>${d.n}<small> of ${d.target}</small></b><span>${esc(g.drive)}</span>
+      <button type="button" data-act="drive" data-by="-1" data-id="${esc(g.id)}" data-k="du-${esc(g.id)}" aria-label="Take one back: ${esc(g.drive)}"${d.today ? '' : ' disabled'}>−</button>
+      <button type="button" class="t13-plus" data-act="drive" data-by="1" data-id="${esc(g.id)}" data-k="dr-${esc(g.id)}" aria-label="Did it: ${esc(g.drive)}">+1</button></div>
+    <div class="t13-weeks" role="img" aria-label="${d.weeks.filter((w) => w === 'hit').length} weeks reached so far">${d.weeks.map((w, i) => `<i class="${w}" title="Week ${i + 1}"></i>`).join('')}</div>`
+    : `<button type="button" data-act="tab" data-tab="setup" data-k="nodrive-${esc(g.id)}">Choose the weekly action that drives it</button>`;
+  const said = r.kind === 'steps' ? `${r.now} of ${g.total} steps`
+    : `${plainNumber(r.now)}${unit} ${T.lastMark(state, g.id, today) ? 'now' : 'at the start'}, going to ${plainNumber(g.to)}${unit}`;
+  const measure = r.kind === 'measure' ? `<form data-form="mark" data-id="${esc(g.id)}"><input type="number" step="any" name="v" data-k="mk-${esc(g.id)}" placeholder="${r.stale ? 'Time to measure' : 'New number'}" aria-label="Today’s number for ${esc(g.title)}"><button type="submit">Save</button></form>${hintFor('mark-' + g.id)}` : '';
+  return `<article class="t13-score${s.live && s.ok ? ' ok' : ''}"><div class="t13-between"><small>${esc(g.name)}</small><strong>${word}</strong></div><h3>${esc(g.title)}</h3>${g.why ? `<p class="t13-muted">${esc(g.why)}</p>` : ''}
+    ${driver}${s.live && s.ok === false && g.ifthen ? `<p class="t13-ifthen">${esc(g.ifthen)}</p>` : ''}
+    <div class="t13-result"><div style="width:${Math.round(r.share * 100)}%"></div>${s.live && r.should ? `<i style="left:${Math.round(r.should * 100)}%"></i>` : ''}</div>
+    <p class="t13-muted">${said}</p>${measure}</article>`;
+}
+function scoreboard(p, today) {
+  if (!p.goals.length) return '';
+  const all = p.goals.map((g) => [g, T.score(state, g, today)]), live = all[0][1].live;
+  const judged = all.filter(([, s]) => s.ok !== null);
+  const head = live ? (judged.length ? `${judged.filter(([, s]) => s.ok).length} of ${judged.length} on track` : 'Nothing measured yet') : p.index < 0 ? T.paceText(p) : 'Cycle finished';
+  return `<section class="t13-board"><div class="t13-between"><h2>Scoreboard</h2><b>${head}</b></div>
+    <div class="t13-scores">${all.map(([g, s]) => scoreCard(g, s, today)).join('')}</div></section>`;
+}
+
 // ── phone: Today first ──
 function phoneHome(p, today) {
   const rows = p.goals.map((g) => {
@@ -154,13 +238,16 @@ function phoneHome(p, today) {
   }).join('');
   const week = Math.floor(p.index / 7) + 1;
   return `<div class="t13 t13-light t13-phone">
-    <header class="t13-phone-head"><b>${fmt(today, { weekday: 'long', day: 'numeric' })}</b><span>${p.index < 0 ? 'Starts ' + fmt(state.settings.start, { day: 'numeric', month: 'short' }) : p.index >= T.DAYS ? 'Cycle finished' : `Week ${week} of 13`}</span></header>
+    <header class="t13-phone-head"><div><b>${fmt(today, { weekday: 'long', day: 'numeric' })}</b><span>${p.index < 0 ? 'Starts ' + fmt(state.settings.start, { day: 'numeric', month: 'short' }) : p.index >= T.DAYS ? 'Cycle finished' : `Week ${week} of 13`}</span></div>${helpButton}</header>
     ${restartNote(today)}
-    ${dayCard(today, true)}
+    ${dayCard(today, true, true)}
+    ${scoreboard(p, today)}
+    ${tacticsBlock(today, today)}
     ${p.goals.length ? `<section class="t13-progress"><div class="t13-between"><b>${p.done} of ${p.target} steps</b><span>${T.paceText(p)}</span></div>${rows}<p class="t13-muted">The last 14 days</p></section>` : ''}
     ${comingUp(today, true)}
-    <button type="button" class="t13-btn outline" data-act="tab" data-tab="setup">${p.goals.length ? 'Goals and dates' : 'Add your goals'}</button>
-    ${parkedBlock()}
+    <button type="button" class="t13-btn outline" data-act="tab" data-tab="plan">Plan: dates and week table</button>
+    <button type="button" class="t13-btn outline" data-act="tab" data-tab="setup">Goals and dates</button>
+    ${parkedBlock(true)}
     <p class="t13-sync">${esc(syncNote)}</p>
   </div>`;
 }
@@ -180,9 +267,9 @@ function lineMap(p) {
   const q = p.station, me = at(q);
   const stations = P.map(([x, y], i) => {
     const gate = i === 4 || i === 8 || i === 13;
-    const sunday = i ? T.addDays(state.settings.start, i * 7 - 1) : state.settings.start;
-    const away = i && Array.from({ length: 7 }, (_, k) => T.isAway(state, T.addDays(sunday, -k))).some(Boolean);
-    const sub = gate || !i ? fmt(sunday, { day: 'numeric', month: 'short' }) : away ? 'Vacation' : '';
+    const last = i ? T.addDays(state.settings.start, i * 7 - 1) : state.settings.start;
+    const away = i && Array.from({ length: 7 }, (_, k) => T.isAway(state, T.addDays(last, -k))).some(Boolean);
+    const sub = gate || !i ? fmt(last, { day: 'numeric', month: 'short' }) : away ? 'Vacation' : '';
     return `<circle cx="${x}" cy="${y}" r="${gate ? 19 : 13}" class="stn${i <= q && p.target ? ' on' : ''}" stroke-width="${gate ? 8 : 4}"></circle>
       <text x="${x}" y="${y + 42}" class="stn-n">${i || 'Start'}</text><text x="${x}" y="${y + 61}" class="stn-s">${sub}</text>`;
   }).join('');
@@ -195,16 +282,16 @@ function lineMap(p) {
 }
 
 function weekRows(today, sel) {
-  const monday = T.mondayOf(sel), duty = T.duties(state);
+  const sunday = T.weekStart(sel), duty = T.duties(state);
   const rows = Array.from({ length: 7 }, (_, k) => {
-    const key = T.addDays(monday, k), n = T.stepsOn(state, key), must = T.dayItems(state, key)[0].t;
+    const key = T.addDays(sunday, k), n = T.stepsOn(state, key), must = T.dayItems(state, key)[0].t;
     const note = duty.filter((d) => d.date === key).map((d) => d.title).join(', ') || (n ? `${n} ${n === 1 ? 'step' : 'steps'}` : key === today ? 'Today' : '');
     return `<button type="button" class="t13-row${key === sel ? ' open' : n ? ' done' : T.isAway(state, key) ? ' away' : ''}" data-act="pick" data-day="${key}" data-k="row-${key}" aria-pressed="${key === sel}">
       <b>${fmt(key, { weekday: 'short', day: 'numeric' })}</b><span>${esc(must || (T.isAway(state, key) ? 'Vacation' : ''))}</span><em>${esc(note)}</em></button>`;
   }).join('');
-  const i = T.dayIndex(state, monday);
+  const i = T.dayIndex(state, sunday);
   return `<section class="t13-week"><div class="t13-between">
-    <h2>${i >= 0 && i < T.DAYS ? `Week ${Math.floor(i / 7) + 1}, ` : ''}${fmt(monday, { day: 'numeric', month: 'long' })} to ${fmt(T.addDays(monday, 6), { day: 'numeric', month: 'long' })}</h2>
+    <h2>${i >= 0 && i < T.DAYS ? `Week ${Math.floor(i / 7) + 1}, ` : ''}${fmt(sunday, { day: 'numeric', month: 'long' })} to ${fmt(T.addDays(sunday, 6), { day: 'numeric', month: 'long' })}</h2>
     <span><button type="button" data-act="week" data-n="-7" data-k="prev" aria-label="Previous week">‹</button><button type="button" data-act="week" data-n="7" data-k="next" aria-label="Next week">›</button></span>
   </div>${rows}</section>`;
 }
@@ -234,7 +321,7 @@ function dialMap(p, today, sel) {
 
 // ── PC: Squares ──
 function squares(p, today, sel) {
-  const duty = T.duties(state), byDate = new Set(duty.map((d) => d.date));
+  const duty = T.duties(state), byDate = new Set(duty.filter((d) => d.kind === 'event' || d.kind === 'deadline').map((d) => d.date));
   const end = T.keyAt(state, T.DAYS - 1);
   const cursor = sel < state.settings.start ? state.settings.start : sel > end ? end : sel;
   const lane = (name, note, cls, n) => `<div class="t13-lane"><span><b>${esc(name)}</b> <small>${note}</small></span><div>${
@@ -258,53 +345,247 @@ function squares(p, today, sel) {
 
 // The phone has no day picker, so its rows are plain text.
 function comingUp(today, plain) {
-  const next = T.duties(state).filter((d) => d.date >= today).slice(0, 3);
+  const next = T.duties(state).filter((d) => d.date >= today && d.kind !== 'commitment' && !d.cont).slice(0, 3);
   return `<section class="t13-coming"><h2>Coming up</h2>${next.map((d) => {
     const n = T.diffDays(today, d.date);
-    const row = `<span>${esc(d.title)}</span><em>${n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`}</em>`;
+    const row = `<span>${esc(d.title)}${d.of ? ` (for ${esc(d.of)})` : ''}</span><em>${n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`}</em>`;
     return plain ? `<div>${row}</div>` : `<button type="button" class="t13-row" data-act="pick" data-day="${d.date}">${row}</button>`;
   }).join('') || '<p class="t13-muted">Nothing plotted.</p>'}</section>`;
 }
 
 // ── goals and dates ──
+const opened = new Map();    // goal id to true or false: sections stay as you left them when the page redraws
 function setupView() {
   const goals = T.goalList(state), s = state.settings;
-  const goalForm = (g, i) => `<form data-form="goal" data-id="${g ? esc(g.id) : ''}" class="t13-goalform">
-    <label>Area<input type="text" name="name" value="${esc(g?.name)}" data-k="gn-${i}" placeholder="Work" maxlength="20" required></label>
-    <label class="wide">True on the last day<input type="text" name="title" value="${esc(g?.title)}" data-k="gt-${i}" placeholder="What will be true?" maxlength="100" required></label>
-    <label>Steps<input type="number" name="total" value="${g ? g.total : 13}" data-k="gs-${i}" min="1" max="91" required></label>
+  const goalForm = (g) => `<form data-form="goal" data-id="${g ? esc(g.id) : ''}" class="t13-goalform">
+    <label>Area<input type="text" name="name" value="${esc(g?.name)}" data-k="gn-${g ? g.id : 'new'}" placeholder="Work" maxlength="20" required></label>
+    <label class="wide">What do you want to finish by ${fmt(T.addDays(s.start, T.DAYS - 1), { day: 'numeric', month: 'long' })}?<input type="text" name="title" value="${esc(g?.title)}" data-k="gt-${g ? g.id : 'new'}" placeholder="Trend pages for the monthly pack" maxlength="100" required></label>
+    <label>Finished tasks it needs<input type="number" name="total" value="${g ? g.total : 13}" data-k="gs-${g ? g.id : 'new'}" min="1" max="91" required></label>
+    <details data-goal="${g ? esc(g.id) : 'new'}"${opened.get(g ? g.id : 'new') ?? (g && !g.drive) ? ' open' : ''}><summary>Driver, measure and why</summary><div>
+      <label class="wide">The weekly action that moves it<input type="text" name="drive" value="${esc(g?.drive)}" data-k="gd-${g ? g.id : 'new'}" placeholder="Full workout" maxlength="60"></label>
+      <label>Times a week<input type="number" name="per" value="${esc(g?.per)}" data-k="gp-${g ? g.id : 'new'}" min="1" max="21"></label>
+      <label>Result now<input type="number" step="any" name="from" value="${esc(g?.from)}" data-k="gf-${g ? g.id : 'new'}" placeholder="98"></label>
+      <label>Result at the end<input type="number" step="any" name="to" value="${esc(g?.to)}" data-k="ge-${g ? g.id : 'new'}" placeholder="94"></label>
+      <label>Unit<input type="text" name="unit" value="${esc(g?.unit)}" data-k="gu-${g ? g.id : 'new'}" placeholder="kg" maxlength="12"></label>
+      <label class="wide">Why it matters<input type="text" name="why" value="${esc(g?.why)}" data-k="gw-${g ? g.id : 'new'}" maxlength="140"></label>
+      <label class="wide">When it gets hard<input type="text" name="ifthen" value="${esc(g?.ifthen)}" data-k="gi-${g ? g.id : 'new'}" placeholder="If I miss the morning, then I do one set at lunch" maxlength="160"></label>
+    </div></details>
     <button type="submit">${g ? 'Save' : 'Add goal'}</button>
-    ${g ? `<button type="button" class="outline" data-act="dropgoal" data-id="${esc(g.id)}">Remove</button>` : ''}
+    ${g ? `<button type="button" class="outline" data-act="dropgoal" data-id="${esc(g.id)}">Remove</button>` : ''}${hintFor(g ? 'goal-' + g.id : 'goal-new')}
   </form>`;
   const mine = Object.entries(state.duties).filter(([, d]) => !d.gone).sort((a, b) => (a[1].date < b[1].date ? -1 : 1));
   return `<div class="t13 t13-light t13-setup">
     <div class="t13-between"><h2>Goals and dates</h2><button type="button" class="t13-btn" data-act="tab" data-tab="line">Back</button></div>
-    <p class="t13-muted">Up to ${T.MAX_GOALS} goals for 13 weeks. A step is one finished item. Ticked items add up toward each goal.</p>
-    ${goals.map(goalForm).join('')}${goals.length < T.MAX_GOALS ? goalForm(null, goals.length) : ''}
+    <p class="t13-muted">Up to ${T.MAX_GOALS} goals for 13 weeks. Each finished task you tie to a goal moves it one step.</p>
+    <form data-form="year" class="t13-goalform">
+      <label class="wide">Your aim for ${T.cycleYear(state)}, in one line<input type="text" name="t" value="${esc(state.years[T.cycleYear(state)]?.t)}" data-k="year" placeholder="Strong, present and ahead of month-end" maxlength="140"></label>
+      <button type="submit">Save aim</button>${hintFor('year')}
+    </form>
+    ${goals.map((g) => goalForm(g)).join('')}${goals.length < T.MAX_GOALS ? goalForm(null) : ''}
     <h2>Cycle and vacation</h2>
     <form data-form="dates" class="t13-goalform">
-      <label>Cycle starts (a Monday)<input type="date" name="start" value="${s.start}" data-k="start" required></label>
+      <label>Cycle starts (a Sunday)<input type="date" name="start" value="${s.start}" data-k="start" required></label>
       <label>Vacation from<input type="date" name="awayFrom" value="${s.awayFrom}" data-k="from"></label>
       <label>Vacation to<input type="date" name="awayTo" value="${s.awayTo}" data-k="to"></label>
-      <button type="submit">Save dates</button>
+      <button type="submit">Save dates</button>${hintFor('dates')}
     </form>
     <h2>Duties</h2>
-    <p class="t13-muted">Draft report (5th working day) and final report (9th) are added for you. Public holidays after 1 January are not allowed for.</p>
+    <p class="t13-muted">Draft report (5th working day) and final report (9th) are added for you. Public holidays after 1 January are not allowed for. For repeats and preparation, use the Plan tab on the PC.</p>
     <form data-form="duty" class="t13-goalform">
       <label class="wide">Duty<input type="text" name="title" data-k="dt" placeholder="Preaching" maxlength="60" required></label>
       <label>Date<input type="date" name="date" data-k="dd" required></label>
-      <button type="submit">Add duty</button>
+      <button type="submit">Add duty</button>${hintFor('duty')}
     </form>
-    <ul class="t13-duties">${mine.map(([id, d]) => `<li><span>${esc(d.title)}, ${fmt(d.date, { day: 'numeric', month: 'long', year: 'numeric' })}</span><button type="button" data-act="dropduty" data-id="${esc(id)}">Remove</button></li>`).join('')}</ul>
+    <ul class="t13-duties">${mine.map(([id, d]) => `<li><span>${areaTag(d.area)}${esc(d.title)}, ${fmt(d.date, { day: 'numeric', month: 'long', year: 'numeric' })}${d.repeat ? '. ' + T.REPEATS[d.repeat] : ''}</span><button type="button" data-act="dropduty" data-id="${esc(id)}">Remove</button></li>`).join('')}</ul>
     <p class="t13-sync">${esc(syncNote)}</p>
   </div>`;
 }
 
+// ── PC: Plan, the quarter on one page. Rows are weeks, Sunday to Saturday; this is also the A4 sheet. ──
+const FIT = 4;               // entries that fit in one printed square
+const blankEntry = (date) => ({ id: '', title: '', kind: 'event', area: '', date, time: '', end: '', repeat: '', on: [], until: '', prep: [], occ: '', moveto: '' });
+let entry = null;            // what is in the form, kept here so a redraw never loses it
+let trayN = 0;               // 0 is this cycle, 1 the 13 weeks after it
+let planMode = 'dates';      // dates | table
+let areaFilter = '';         // '' is every area, 'none' is entries with no area
+let tableWeek = null;        // Sunday of the week table; null follows today
+let blankPaper = false;      // the next print is an empty sheet to fill in by pen
+let undo = null;             // { map, id, prev, text }: the last removal, skip or move
+
+function readEntry(form) {
+  const data = new FormData(form), v = Object.fromEntries(data);
+  for (const k of ['title', 'kind', 'area', 'date', 'time', 'end', 'repeat', 'until', 'moveto']) entry[k] = v[k] || '';
+  entry.on = data.getAll('on').map(Number);
+  entry.prep = entry.prep.map((_, i) => ({ t: v['pt' + i] || '', n: Math.min(T.MAX_LEAD, Math.max(0, Math.round(+v['pn' + i]) || 0)) }));
+}
+const areaTag = (key) => { const a = T.AREAS[key]; return a ? `<b class="t13-tag" style="--area:${a.color}" title="${a.name}">${a.tag}</b> ` : ''; };
+const shown = (d) => !areaFilter || (areaFilter === 'none' ? !d.area : d.area === areaFilter);
+const trayDates = () => { const from = T.addDays(state.settings.start, trayN * T.DAYS); return [from, T.addDays(from, T.DAYS - 1)]; };
+const dayName = (key) => fmt(key, { weekday: 'short', day: 'numeric', month: 'short' });
+const byDay = (list) => list.reduce((by, d) => { (by[d.date] ||= []).push(d); return by; }, {});
+
+// Removing never asks first: the undo bar is the safety net.
+function remove(map, id) {
+  const prev = T.removeRecord(state, map, id, Date.now());
+  if (!prev) return;
+  undo = { map, id, prev, text: `Removed “${prev.title || prev.t}”.` };
+  save();
+}
+function changeOne(to, word) {
+  const { id, occ } = entry, prev = T.setOccurrence(state, id, occ, to, Date.now());
+  if (!prev) return;
+  undo = { map: 'duties', id, prev, text: `${word} “${prev.title}” of ${dayName(occ)}${to ? ' to ' + dayName(to) : ''}.` };
+  entry = null;
+  save();
+}
+const undoBar = () => (undo ? `<div class="t13-undo t13-noprint" role="status"><span>${esc(undo.text)}</span><button type="button" data-act="undo" data-k="undo">Undo</button><button type="button" data-act="undoclose" aria-label="Close this message">×</button></div>` : '');
+
+// One entry, as a button if it was typed in and as plain text if it was added for you.
+function planEntry(d, cls) {
+  const label = `${d.time ? d.time + ' ' : ''}${d.title}`, area = T.AREAS[d.area];
+  const tip = esc(`${label}${d.of ? `, for ${d.of}` : ''}${area ? `, ${area.name}` : ''}`);
+  const body = `${area ? `<b>${area.tag}</b> ` : ''}${esc(label)}`, style = area ? ` style="--area:${area.color}"` : '';
+  cls += ` ${d.kind}${area ? ' area' : ''}`;
+  return d.id ? `<button type="button" class="${cls}" data-act="planopen" data-id="${esc(d.id)}" data-day="${d.orig}" title="${tip}" aria-label="${tip}"${style}>${body}</button>`
+    : `<span class="${cls}" title="${tip}, added for you"${style}>${body}</span>`;
+}
+
+// The quarter on one page. Rows are weeks, Sunday to Saturday; this is also the A4 sheet.
+function planSheet(today) {
+  const [from, to] = trayDates(), all = byDay(blankPaper ? [] : T.duties(state, from, to)), hidden = [];
+  let cells = '<div class="ph"></div>' + T.WEEKDAYS.map((d) => `<div class="ph">${d}</div>`).join('');
+  for (let w = 0; w < T.WEEKS; w++) {
+    const week = Array.from({ length: 7 }, (_, k) => T.addDays(from, w * 7 + k));
+    const busy = T.isBusy(week.flatMap((key) => all[key] || []));
+    const cls = `${w && w % 4 === 0 ? ' block' : ''}${w === 12 ? ' last' : ''}${busy ? ' busy' : ''}`;
+    cells += `<div class="pw${cls}"><b>${w + 1}</b><span>${w === 12 ? 'Review' : T.WEEK_TYPES[w % 4].name}</span>${busy ? '<em>BUSY</em>' : ''}</div>`;
+    week.forEach((key, k) => {
+      const list = (all[key] || []).filter(shown), n = +key.slice(8);
+      const fit = list.length > FIT ? FIT : list.length;
+      if (list.length > fit) hidden.push(`${dayName(key)}: ${list.slice(fit).map((d) => d.title).join(', ')}`);
+      const more = list.length > fit ? `<i>+${list.length - fit}</i>` : '';
+      cells += `<div class="pd${cls}${!blankPaper && key === today ? ' now' : ''}${!blankPaper && T.isAway(state, key) ? ' away' : ''}${entry.date === key ? ' picked' : ''}" data-act="planday" data-day="${key}"><button type="button" class="pn" data-act="planday" data-day="${key}" data-k="pd-${key}" aria-label="${fmt(key, { weekday: 'long', day: 'numeric', month: 'long' })}">${n === 1 || (!w && !k) ? `<b>${n} ${fmt(key, { month: 'short' })}</b>` : n}</button>${more}${list.slice(0, fit).map((d) => planEntry(d, 'pe')).join('')}</div>`;
+    });
+  }
+  const only = !blankPaper && areaFilter ? `<p class="pmore"><b>Showing only: ${areaFilter === 'none' ? 'entries with no area' : T.AREAS[areaFilter].name}</b></p>` : '';
+  return `<section class="t13-plan"><header><h2>Baker’s: ${fmt(from, { day: 'numeric', month: 'long' })} to ${fmt(to, { day: 'numeric', month: 'long', year: 'numeric' })}</h2>
+    <span class="t13-noprint"><button type="button" data-act="traymove" data-n="-1" data-k="tprev" aria-label="Previous 13 weeks">‹</button><button type="button" data-act="traymove" data-n="1" data-k="tnext" aria-label="Next 13 weeks">›</button></span></header>
+    ${only}<div class="pg">${cells}</div>
+    ${hidden.length ? `<p class="pmore">Did not fit: ${esc(hidden.join('; '))}</p>` : ''}
+    <p class="pk">${Object.entries(T.KINDS).map(([k, v]) => `<span class="pe ${k}">${v}</span>`).join('')}<span class="pe prep">Preparation</span></p>
+    <p class="pk">${Object.values(T.AREAS).map((a) => `<span class="pe area" style="--area:${a.color}"><b>${a.tag}</b> ${a.name}</span>`).join('')}</p>
+    <p class="pnote">BUSY: two or more events or deadlines in the week. Weekly repeats are not counted.</p></section>`;
+}
+
+// The phone has no room for the grid, so the same quarter is a list by week.
+function planList(today) {
+  const [from, to] = trayDates(), first = !trayN && today < from ? today : from;
+  const all = T.duties(state, first, to), weeks = [];
+  for (let s = T.weekStart(first); s <= to; s = T.addDays(s, 7)) {
+    const inWeek = all.filter((d) => T.weekStart(d.date) === s), list = inWeek.filter(shown).filter((d) => !d.cont);
+    if (!list.length) continue;
+    const info = T.weekInfo(state, s);
+    weeks.push(`<section class="${T.isBusy(inWeek) ? 'busy' : ''}"><h3>${info ? `Week ${info.n}, ` : ''}${fmt(s, { day: 'numeric', month: 'short' })}${T.isBusy(inWeek) ? ' <em>BUSY</em>' : ''}</h3>
+      ${list.map((d) => `<div><span>${dayName(d.date)}</span>${planEntry(d, 'pl')}</div>`).join('')}</section>`);
+  }
+  return `<div class="t13-agenda t13-noprint"><div class="t13-between"><h2>${fmt(from, { day: 'numeric', month: 'short' })} to ${fmt(to, { day: 'numeric', month: 'short', year: 'numeric' })}</h2>
+    <span><button type="button" data-act="traymove" data-n="-1" data-k="aprev" aria-label="Previous 13 weeks">‹</button> <button type="button" data-act="traymove" data-n="1" data-k="anext" aria-label="Next 13 weeks">›</button></span></div>${weeks.join('') || '<p class="t13-muted">Nothing in these weeks.</p>'}</div>`;
+}
+
+// What is on the day that was clicked, including anything too crowded to show in its square.
+function dayList() {
+  if (!entry.date || entry.id) return '';
+  const list = T.duties(state, entry.date, entry.date).filter(shown);
+  return list.length ? `<div class="t13-onday"><h3>On ${dayName(entry.date)}</h3>${list.map((d) => planEntry(d, 'pl')).join('')}</div>` : '';
+}
+
+function oneRound(x) {
+  const d = state.duties[x.id];
+  if (!d?.repeat) return '';
+  const changed = Object.entries(d.ex || {});
+  const one = x.occ ? `<h3>Only the one of ${dayName(x.occ)}</h3><div class="pbtns"><button type="button" data-act="skip">Skip it</button></div>
+    <div class="two"><label>Or move it to<input type="date" name="moveto" data-k="moveto" value="${x.moveto}"></label><button type="button" data-act="moveone">Move</button></div>${hintFor('occ')}` : '';
+  const list = changed.length ? `<ul class="t13-duties">${changed.map(([orig, to]) => `<li><span>${dayName(orig)}: ${to ? 'moved to ' + dayName(to) : 'skipped'}</span><button type="button" data-act="putback" data-day="${orig}">Put back</button></li>`).join('')}</ul>` : '';
+  return `<div class="occ">${one}${list}<p class="t13-muted">The fields above change every one.</p></div>`;
+}
+
+function planForm(today) {
+  const x = entry, options = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${v}</option>`).join('');
+  const areas = { '': 'No area', ...Object.fromEntries(Object.entries(T.AREAS).map(([k, a]) => [k, `${a.name} (${a.tag})`])) };
+  const late = x.date && x.date >= today ? x.prep.filter((p) => p.t.trim() && T.addDays(x.date, -p.n) < today).length : 0;
+  const nothing = !Object.values(state.duties).some((d) => !d.gone);
+  return `<form data-form="plan" class="t13-planform"><h2>${x.id ? 'Change this' : 'Add to the plan'}</h2>
+    ${nothing && !x.id ? '<p class="t13-muted">Nothing added yet. Start with fixed dates: deadlines, events, time away.</p>' : ''}
+    <label>What is it?<input type="text" name="title" value="${esc(x.title)}" maxlength="60" required autocomplete="off"></label>
+    <div class="two"><label>Area<select name="area">${options(areas, x.area)}</select></label><label>Type<select name="kind">${options(T.KINDS, x.kind)}</select></label></div>
+    <div class="two"><label>Date (first one, if it repeats)<input type="date" name="date" value="${x.date}" required></label><label>Time, optional<input type="time" name="time" value="${x.time}"></label></div>
+    <label>How often?<select name="repeat">${options(T.REPEATS, x.repeat)}</select></label>
+    <fieldset class="days"><legend>On which days? None ticked means the same day as the date.</legend>${T.WEEKDAYS.map((n, i) => `<label><input type="checkbox" name="on" value="${i}"${x.on?.includes(i) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>
+    <div class="two"><label>Repeat until, optional<input type="date" name="until" value="${x.until}"></label><label>Last day, if it runs longer<input type="date" name="end" value="${x.end}"></label></div>
+    <h3>Preparation</h3>${x.prep.map((p, i) => `<div class="prow"><input type="text" name="pt${i}" value="${esc(p.t)}" maxlength="60" aria-label="Preparation ${i + 1}"><input type="number" name="pn${i}" value="${p.n}" min="0" max="${T.MAX_LEAD}" aria-label="Days before"><span>days before</span><button type="button" data-act="unprep" data-i="${i}" aria-label="Remove preparation ${i + 1}">×</button></div>`).join('')}
+    <button type="button" data-act="addprep" data-k="addprep"${x.prep.length > 11 ? ' disabled' : ''}>Add preparation</button>
+    ${late ? `<p class="t13-warn">${late === 1 ? 'One preparation date has' : late + ' preparation dates have'} already passed.</p>` : ''}
+    <div class="pbtns"><button type="submit">${x.id ? 'Save' : 'Add'}</button><button type="button" data-act="planclear">${x.id ? 'Cancel' : 'Clear'}</button>${x.id ? `<button type="button" data-act="dropduty" data-id="${esc(x.id)}">Remove</button>` : ''}</div>${hintFor('plan')}
+    ${x.id ? oneRound(x) : ''}</form>`;
+}
+
+// ── the week table ──
+function tableSunday() {
+  if (tableWeek) return tableWeek;
+  const today = todayKey();
+  return T.inCycle(state, today) ? T.weekStart(today) : state.settings.start;
+}
+function setLevel(id, patch) {
+  const old = state.levels[id];
+  if (!old || old.gone) return;
+  const next = { ...old, ...patch, u: Math.max(Date.now(), old.u + 1) };
+  if (!next.o) delete next.o;
+  state.levels[id] = next;
+  save();
+}
+function levelCell(sunday, row, l) {
+  const where = `${T.LEVEL_ROWS[row]}, ${T.LEVELS[l - 1]}`;
+  if (blankPaper) return `<div class="lvc"><div class="lines">${'<i></i>'.repeat(4)}</div></div>`;
+  const items = T.levelItems(state, sunday, row, l).map((x) => `<div class="lvi"><textarea rows="1" class="t13-text" data-k="lvt-${esc(x.id)}" data-input="level" data-id="${esc(x.id)}" maxlength="120" aria-label="${where}">${esc(x.t)}</textarea><span class="lvp">${esc(x.t)}</span>
+    <select data-k="lvo-${esc(x.id)}" data-change="owner" data-id="${esc(x.id)}" aria-label="Owner of ${esc(x.t)}">${Object.entries(T.OWNERS).map(([k, v]) => `<option value="${k}"${k === (x.o || '') ? ' selected' : ''}>${v}</option>`).join('')}</select>
+    <span class="lvo">${x.o ? T.OWNERS[x.o] : ''}</span><button type="button" data-act="droplevel" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.t)}">×</button></div>`).join('');
+  return `<div class="lvc"><span class="lvlab">${T.LEVELS[l - 1]}</span>${items}<form data-form="level" data-r="${row}" data-l="${l}" data-week="${sunday}"><input type="text" name="t" data-k="lv-${sunday}-${row}-${l}" maxlength="120" placeholder="Add" aria-label="Add to ${where}" autocomplete="off"><button type="submit" aria-label="Add to ${where}">+</button></form>${hintFor('lv-' + row + l)}</div>`;
+}
+function tableSheet() {
+  const sunday = tableSunday(), info = T.weekInfo(state, sunday), before = T.addDays(sunday, -7);
+  const empty = !T.levelItems(state, sunday).length;
+  const range = `${fmt(sunday, { day: 'numeric', month: 'long' })} to ${fmt(T.addDays(sunday, 6), { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  const title = blankPaper ? 'Week of ______________________' : `${info ? `Week ${info.n}, ${info.name}: ` : ''}${range}`;
+  let cells = '<div class="lvh"></div>' + T.LEVELS.map((n, i) => `<div class="lvh">${i + 1}. ${n}</div>`).join('');
+  for (const [row, name] of Object.entries(T.LEVEL_ROWS)) cells += `<div class="lvr">${name}</div>` + [1, 2, 3].map((l) => levelCell(sunday, row, l)).join('');
+  return `<section class="t13-table"><header><h2>${title}</h2>
+    <span class="t13-noprint"><button type="button" data-act="tablemove" data-n="-7" data-k="wprev" aria-label="Previous week">‹</button><button type="button" data-act="tablemove" data-n="7" data-k="wnext" aria-label="Next week">›</button></span></header>
+    <p class="lvnote">Start at Bare minimum. When that is done, rest or move up. Both are right.${blankPaper ? ' Write who beside each: Me, Her or Both.' : ''}</p>
+    ${empty && !blankPaper ? `<p class="t13-muted t13-noprint">Nothing here yet. Fill the Bare minimum column first.</p>${T.levelItems(state, before).length ? '<button type="button" class="t13-btn t13-noprint" data-act="copyweek">Copy the week before</button>' : ''}` : ''}
+    <div class="lv">${cells}</div></section>`;
+}
+
+function planView(today) {
+  entry ||= blankEntry('');
+  const tab2 = (mode, label) => `<button type="button" data-act="planmode" data-mode="${mode}" data-k="pm-${mode}" aria-pressed="${planMode === mode}">${label}</button>`;
+  const bar = `<div class="t13-planbar t13-noprint">${DESK.matches ? '' : '<button type="button" data-act="tab" data-tab="line" data-k="pback">Back</button>'}
+    <span class="seg">${tab2('dates', 'Dates')}${tab2('table', 'Week table')}</span>
+    <span class="seg"><button type="button" data-act="print" data-k="pprint">Print</button><button type="button" data-act="printblank" data-k="pblank">Print blank</button></span></div>`;
+  const sync = `<p class="t13-sync">${esc(syncNote)}</p>`;
+  if (planMode === 'table') return `<div class="t13 t13-light t13-tablev">${bar}${tableSheet()}${sync}</div>`;
+  const chip = (key, label, style = '') => `<button type="button" data-act="area" data-area="${key}" data-k="area-${key || 'all'}" aria-pressed="${areaFilter === key}"${style}>${label}</button>`;
+  const chips = `<div class="t13-chips t13-noprint" role="group" aria-label="Show one area">${chip('', 'All')}${Object.entries(T.AREAS).map(([k, a]) => chip(k, `<b>${a.tag}</b> ${a.name}`, ` style="--area:${a.color}"`)).join('')}${chip('none', 'No area')}</div>`;
+  return `<div class="t13 t13-light t13-planv">${bar}${chips}<p class="t13-muted t13-noprint">${DESK.matches ? 'Click a day to set the date, or an entry to change it.' : 'Tap an entry to change it.'} Put fixed dates in first, then the preparation for each.</p>
+    <div class="t13-plancols">${planSheet(today)}<div class="t13-side2 t13-noprint">${planForm(today)}${dayList()}</div>${planList(today)}</div>${sync}</div>`;
+}
+
+
 // ── PC shell ──
 function deskHome(p, today, sel) {
-  const nav = `<nav class="t13-tabs" aria-label="13-week views">${[['line', 'Line'], ['dial', 'Dial'], ['squares', 'Squares'], ['setup', 'Goals']].map(([k, label]) =>
-    `<button type="button" data-act="tab" data-tab="${k}" data-k="tab-${k}"${k === tab ? ' aria-current="page"' : ''}>${label}</button>`).join('')}${tab === 'squares' ? '<button type="button" data-act="print">Print</button>' : ''}</nav>`;
+  const nav = `<nav class="t13-tabs" aria-label="13-week views">${[['line', 'Line'], ['dial', 'Dial'], ['squares', 'Squares'], ['plan', 'Plan'], ['setup', 'Goals']].map(([k, label]) =>
+    `<button type="button" data-act="tab" data-tab="${k}" data-k="tab-${k}"${k === tab ? ' aria-current="page"' : ''}>${label}</button>`).join('')}${tab === 'squares' ? '<button type="button" data-act="print">Print</button>' : ''}${helpButton}</nav>`;
   if (tab === 'setup') return nav + setupView();
+  if (tab === 'plan') return nav + planView(today);
   const empty = p.goals.length ? '' : '<p class="t13-restart"><b>No goals yet.</b> <button type="button" class="t13-btn" data-act="tab" data-tab="setup">Add your goals</button></p>';
   const head = `<header class="t13-head"><h2>13 weeks to ${fmt(T.addDays(state.settings.start, T.DAYS - 1), { day: 'numeric', month: 'long' })}</h2>
     <p>${p.done} of ${p.target} steps done. ${T.paceText(p)}.</p>${nav}</header>`;
@@ -317,8 +598,8 @@ function deskHome(p, today, sel) {
   if (tab === 'squares') {
     return `<div class="t13 t13-dark t13-squares">${head}${empty}${restartNote(today)}${squares(p, today, sel)}<div class="t13-three">${dayCard(sel)}${weekRows(today, sel)}<div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
   }
-  return `<div class="t13 t13-light t13-linev">${head}${empty}${restartNote(today)}<div class="t13-map">${lineMap(p)}</div>
-    <div class="t13-three">${dayCard(sel, true)}${weekRows(today, sel)}<div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
+  return `<div class="t13 t13-light t13-linev">${head}${empty}${restartNote(today)}${chain(p, today)}<div class="t13-map">${lineMap(p)}</div>${scoreboard(p, today)}
+    <div class="t13-three">${dayCard(sel, true)}<div class="t13-col">${tacticsBlock(today, sel)}${weekRows(today, sel)}</div><div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
 }
 
 // Text lines grow with what is in them, so a long must-do stays readable.
@@ -357,41 +638,80 @@ export function render(fromSync) {
   if (shownToday && shownToday !== today) selected = null;
   shownToday = today;
   const p = T.progress(state, today);
-  root.innerHTML = DESK.matches ? deskHome(p, today, selected || today) : tab === 'setup' ? setupView() : phoneHome(p, today);
+  const phone = () => (tab === 'setup' ? setupView() : tab === 'plan' ? planView(today) : phoneHome(p, today));
+  root.innerHTML = (DESK.matches ? deskHome(p, today, selected || today) : phone()) + undoBar();
+  for (const [k, v] of Object.entries(drafts)) { const el = root.querySelector(`form [data-k="${k}"]`); if (el) el.value = v; }
   fitText();
+  if (toTop) { root.scrollTop = 0; toTop = false; }
   if (focus) root.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
 }
 
 const ACTIONS = {
-  tab: (el) => { tab = el.dataset.tab; if (tab === 'setup') selected = null; },
+  tab: (el) => { tab = el.dataset.tab; blankPaper = false; if (tab === 'setup') selected = null; toTop = true; },
+  help: () => { openHelp('t13'); return false; },
   today: () => { selected = null; },
   pick: (el) => { selected = el.dataset.day; },
   week: (el) => { selected = T.addDays(selected || todayKey(), +el.dataset.n); },
   print: () => { window.print(); return false; },
+  // The page stays blank until the print dialog closes, then comes back.
+  printblank: () => { blankPaper = true; render(); window.print(); return false; },
+  planmode: (el) => { planMode = el.dataset.mode; blankPaper = false; toTop = true; },
+  area: (el) => { areaFilter = el.dataset.area; },
+  tablemove: (el) => { tableWeek = T.addDays(tableSunday(), +el.dataset.n); },
+  copyweek: () => { const w = tableSunday(); T.copyLevels(state, T.addDays(w, -7), w, newId, Date.now()); save(); },
+  droplevel: (el) => { remove('levels', el.dataset.id); },
+  undo: () => { if (undo) { T.restoreRecord(state, undo.map, undo.id, undo.prev, Date.now()); undo = null; entry = null; save(); } },
+  undoclose: () => { undo = null; },
+  skip: () => { changeOne('', 'Skipped'); },
+  moveone: () => {
+    if (!entry.moveto) return nudge('occ', 'Pick the new date first, then press Move.', 'moveto');
+    changeOne(entry.moveto, 'Moved');
+  },
+  putback: (el) => { const prev = T.setOccurrence(state, entry.id, el.dataset.day, null, Date.now()); if (prev) { entry = null; save(); } },
   done: (el) => {
     const day = el.dataset.day;
     if (day !== todayKey()) return;                 // only today can be ticked: no backfilling
     const i = +el.dataset.i, it = T.dayItems(state, day)[i];
-    if (!it.t.trim() && !it.done) return false;
+    if (!it.t.trim() && !it.done) return nudge('done-' + i, 'Write the task first, then tap Done.', 'text-' + i);
     T.setItem(state, day, i, { done: !it.done }, Date.now());
     save();
   },
   carry: () => {
     const c = T.carryOver(state, todayKey());
-    if (c) { T.setItem(state, todayKey(), 0, { t: c.t, g: c.g, done: false }, Date.now()); save(); }
+    if (c) { T.setItem(state, todayKey(), 0, { t: c.t, g: c.g, w: c.w, done: false }, Date.now()); save(); }
   },
-  unpark: (el) => { const p = state.parked[el.dataset.id]; if (p) { state.parked[el.dataset.id] = { ...p, gone: true, u: Date.now() }; save(); } },
+  drive: (el) => { if (T.goalList(state).some((g) => g.id === el.dataset.id)) { T.addDrive(state, el.dataset.id, todayKey(), +el.dataset.by, Date.now()); save(); } },
+  pull: (el) => {
+    if (!T.pullTactic(state, el.dataset.id, todayKey(), Date.now())) return nudge('tactic', 'All three lines for today are used. Leave it for another day, or clear a line you will not do.', 'pull-' + el.dataset.id);
+    save();
+  },
+  bring: (el) => {
+    const t = state.tactics[el.dataset.id], sunday = T.weekStart(todayKey());
+    if (!t) return;
+    if (T.tacticsFor(state, sunday).length >= T.MAX_TACTICS) return nudge('tactic', `${T.MAX_TACTICS} is the most for one week. Remove one first.`, 'tt');
+    state.tactics[el.dataset.id] = { ...t, w: sunday, u: Date.now() };
+    save();
+  },
+  droptactic: (el) => { const t = state.tactics[el.dataset.id]; if (t && window.confirm(`Remove "${t.t}"?`)) { state.tactics[el.dataset.id] = { ...t, gone: true, u: Date.now() }; save(); } },
+  unpark: (el) => { const p = state.parked[el.dataset.id]; if (p && window.confirm(`Remove "${p.t}"?`)) { state.parked[el.dataset.id] = { ...p, gone: true, u: Date.now() }; save(); } },
   dropgoal: (el) => {
     const g = state.goals[el.dataset.id];
     if (g && window.confirm(`Remove the goal "${g.title}"? Its steps stop counting.`)) { state.goals[g.id] = { ...g, gone: true, u: Date.now() }; save(); }
   },
-  dropduty: (el) => { const d = state.duties[el.dataset.id]; if (d) { state.duties[el.dataset.id] = { ...d, gone: true, u: Date.now() }; save(); } },
+  dropduty: (el) => { remove('duties', el.dataset.id); if (entry?.id === el.dataset.id) entry = null; },
+  planday: (el) => { if (entry.id) entry = blankEntry(el.dataset.day); else entry.date = el.dataset.day; },
+  planopen: (el) => { const d = state.duties[el.dataset.id]; if (d) entry = { ...blankEntry(d.date), ...structuredClone(d), id: el.dataset.id, occ: el.dataset.day || '' }; },
+  planclear: () => { entry = null; },
+  traymove: (el) => { trayN = Math.min(8, Math.max(-8, trayN + +el.dataset.n)); },
+  addprep: () => { entry.prep.push({ t: '', n: 7 }); render(); root.querySelector(`[name=pt${entry.prep.length - 1}]`)?.focus(); return false; },
+  unprep: (el) => { entry.prep.splice(+el.dataset.i, 1); },
 };
 
 const FORMS = {
   park: (form, data) => {
     const t = data.t.trim();
-    if (t) state.parked[newId()] = { t, u: Date.now() };
+    if (!t) return nudge('park', 'Write the idea first, then tap Park.', 'park');
+    state.parked[newId()] = { t, u: Date.now() };
   },
   goal: (form, data) => {
     const name = data.name.trim(), title = data.title.trim(), total = Math.round(+data.total);
@@ -400,20 +720,69 @@ const FORMS = {
     if (!old && goals.length >= T.MAX_GOALS) return false;
     const color = old?.color || T.GOAL_COLORS.find((c) => !goals.some((g) => g.color === c)) || T.GOAL_COLORS[0];
     const id = old?.id || newId();
-    state.goals[id] = { id, name, title, total, color, order: old?.order ?? Date.now(), u: Date.now() };
+    const bad = (text) => { hint = { k: 'goal-' + (old ? id : 'new'), text }; opened.set(old ? id : 'new', true); render(); return false; };
+    if (data.drive.trim() && !(+data.per >= 1)) return bad('Say how many times a week.');
+    if (!data.from.trim() !== !data.to.trim()) return bad('Give the result now and at the end, or leave both empty.');
+    if (data.from.trim() && +data.from === +data.to) return bad('The result now and at the end are the same.');
+    const ends = data.from.trim() ? { from: +data.from, to: +data.to, unit: data.unit } : {};
+    state.goals[id] = T.clean({ goals: { [id]: { name, title, total, color, order: old?.order ?? Date.now(), u: Date.now(), why: data.why, ifthen: data.ifthen, drive: data.drive, per: data.per, ...ends } } }).goals[id];
+    opened.delete(old ? id : 'new');
+    hint = { k: 'goal-' + (old ? id : 'new'), text: old ? 'Saved.' : `Added. "${name}" is above.` };
+  },
+  year: (form, data) => {
+    state.years[T.cycleYear(state)] = { t: data.t.trim(), u: Date.now() };
+    hint = { k: 'year', text: 'Saved.' };
+  },
+  tactic: (form, data) => {
+    const t = data.t.trim(), w = form.dataset.week;
+    if (!t) return nudge('tactic', 'Write the tactic first, then press Add.', 'tt');
+    if (T.tacticsFor(state, w).length >= T.MAX_TACTICS) return false;
+    state.tactics[newId()] = { w, t, g: data.g || '', u: Date.now() };
+  },
+  mark: (form, data) => {
+    const id = form.dataset.id;
+    if (!data.v.trim() || !Number.isFinite(+data.v)) return nudge('mark-' + id, 'Type the number first.', 'mk-' + id);
+    T.setMark(state, id, todayKey(), +data.v, Date.now());
   },
   dates: (form, data) => {
     if (!data.start) return false;
     let { awayFrom, awayTo } = data;
     if (awayFrom && awayTo && awayTo < awayFrom) [awayFrom, awayTo] = [awayTo, awayFrom];
-    state.settings = { start: T.mondayOf(data.start), awayFrom: awayFrom || awayTo || '', awayTo: awayTo || awayFrom || '', u: Date.now() };
+    state.settings = { start: T.weekStart(data.start), awayFrom: awayFrom || awayTo || '', awayTo: awayTo || awayFrom || '', u: Date.now() };
+    hint = { k: 'dates', text: `Saved. Starts ${fmt(state.settings.start, { weekday: 'long', day: 'numeric', month: 'long' })}.` };
   },
   duty: (form, data) => {
     const title = data.title.trim();
     if (!title || !data.date) return false;
     state.duties[newId()] = { title, date: data.date, u: Date.now() };
+    hint = { k: 'duty', text: 'Added below.' };
+  },
+  plan: (form) => {
+    readEntry(form);
+    const { id, occ, moveto, ex, ...d } = entry;
+    const say = (text) => { hint = { k: 'plan', text }; render(); return false; };
+    if (!d.title.trim() || !d.date) return say('Give it a name and a date first.');
+    if (d.end && d.end < d.date) return say('The last day is before the date.');
+    if (d.repeat && d.until && d.until < d.date) return say('"Repeat until" is before the date.');
+    if (id && state.duties[id]?.gone) return say('This was removed on another device. Press Cancel, then add it again.');
+    const key = id || newId();
+    // Skips and moves are changed by their own buttons, so the saved ones are kept.
+    state.duties[key] = T.clean({ duties: { [key]: { ...d, ex: state.duties[id]?.ex, title: d.title.trim(), u: Date.now() } } }).duties[key];
+    hint = { k: 'plan', text: `Saved "${d.title.trim()}".` };
+    entry = null;
+  },
+  level: (form, data) => {
+    const t = data.t.trim(), { r, l, week } = form.dataset;
+    if (!t) return nudge('lv-' + r + l, 'Write it first, then press Add.', `lv-${week}-${r}-${l}`);
+    state.levels[newId()] = { w: week, r, l: +l, t, u: Date.now() };
   },
 };
+
+// The 13 weeks button in the menu always leads home, never back into Goals and dates.
+export function home() {
+  if (tab === 'setup' || (tab === 'plan' && !DESK.matches)) { tab = 'line'; toTop = true; }
+  render();
+}
 
 export function mount(el) {
   root = el;
@@ -422,10 +791,28 @@ export function mount(el) {
   state = loadLocal();
   root.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act]');
-    if (t && ACTIONS[t.dataset.act]?.(t) !== false) render();
+    if (t) hint = null;
+    const inTactics = t?.closest('.t13-tactics');
+    if (t && ACTIONS[t.dataset.act]?.(t) !== false) {
+      render();
+      // The pressed button may be gone or switched off now: keep the keyboard's place next to it.
+      if (!root.contains(document.activeElement)) (t.dataset.act === 'drive' ? root.querySelector(`[data-k="dr-${t.dataset.id}"]`) : inTactics && root.querySelector('.t13-tactics h2'))?.focus({ preventScroll: true });
+    }
   });
+  root.addEventListener('toggle', (e) => { if (e.target.dataset?.goal) opened.set(e.target.dataset.goal, e.target.open); }, true);
   // Typing saves as you go and never redraws, so a button pressed straight after still gets its click.
   root.addEventListener('input', (e) => {
+    if (e.target.form?.dataset.form === 'plan') readEntry(e.target.form);
+    if (e.target.form && e.target.dataset.k) drafts[e.target.dataset.k] = e.target.value;
+    const lv = e.target.closest('[data-input="level"]');
+    if (lv) {
+      if (/[\r\n]/.test(lv.value)) lv.value = lv.value.replace(/[\r\n]+/g, ' ');
+      fitText();
+      lv.nextElementSibling.textContent = lv.value;
+      // An emptied line is dealt with when the field is left, so it can be retyped in peace.
+      if (lv.value.trim()) setLevel(lv.dataset.id, { t: lv.value });
+      return;
+    }
     const t = e.target.closest('[data-input="text"]');
     if (!t) return;
     if (/[\r\n]/.test(t.value)) t.value = t.value.replace(/[\r\n]+/g, ' ');
@@ -434,13 +821,28 @@ export function mount(el) {
     save();
   });
   root.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.matches('textarea.t13-text')) e.preventDefault();
+    if (e.key === 'Enter' && e.target.matches('textarea.t13-text')) { e.preventDefault(); e.target.blur(); }
     else squareKey(e);
   });
   // Refit when the view is first shown or its width changes.
   let width = 0;
   new ResizeObserver(() => { if (root.clientWidth !== width) { width = root.clientWidth; fitText(); } }).observe(root);
   root.addEventListener('change', (e) => {
+    // A time is saved piece by piece as it is typed, so it must not redraw.
+    const at = e.target.closest('[data-change="at"]');
+    if (at) { T.setItem(state, at.dataset.day, +at.dataset.i, { at: at.value }, Date.now()); save(); return; }
+    const lv = e.target.closest('[data-input="level"]');
+    if (lv) {
+      if (!lv.value.trim()) {
+        remove('levels', lv.dataset.id);
+        // Undo brings back what the line said before it was rubbed out, not its last letter.
+        if (undo?.id === lv.dataset.id) undo = { ...undo, prev: { ...undo.prev, t: lv.defaultValue }, text: `Removed “${lv.defaultValue}”.` };
+        setTimeout(() => render(), 250);
+      }
+      return;
+    }
+    const owner = e.target.closest('[data-change="owner"]');
+    if (owner) { setLevel(owner.dataset.id, { o: owner.value }); render(); return; }
     const t = e.target.closest('[data-change="goal"]');
     if (!t) return;
     T.setItem(state, t.dataset.day, +t.dataset.i, { g: t.value }, Date.now());
@@ -451,17 +853,23 @@ export function mount(el) {
     e.preventDefault();
     const form = e.target;
     const handler = FORMS[form.dataset.form];
+    hint = null;
     if (!handler || handler(form, Object.fromEntries(new FormData(form))) === false) return;
     save();
+    form.querySelectorAll('[data-k]').forEach((el) => delete drafts[el.dataset.k]);
     form.reset();
     document.activeElement?.blur();
     render();
-    if (form.dataset.form === 'park') root.querySelector('[data-k="park"]')?.focus({ preventScroll: true });
+    // Ready for the next one straight away.
+    const again = { park: '[data-k="park"]', level: `[data-k="${form.querySelector('input').dataset.k}"]` }[form.dataset.form];
+    if (again) root.querySelector(again)?.focus({ preventScroll: true });
   });
   // Catch up once the field is left. The pause lets the press that took the focus land first.
   root.addEventListener('focusout', () => setTimeout(() => { if (stale) render(true); }, 250));
-  DESK.addEventListener('change', () => render());
+  // Paper is narrower than the PC layout. Printing must not switch the page to the phone view.
+  DESK.addEventListener('change', () => { if (!window.matchMedia('print').matches) render(); });
   window.addEventListener('online', () => { if (cloud) push(); });
+  window.addEventListener('afterprint', () => { if (blankPaper) { blankPaper = false; render(); } });
   // Left open overnight, the screen moves to the new day by itself.
   const rollover = () => { if (shownToday && todayKey() !== shownToday) { document.activeElement?.blur(); render(); } };
   setInterval(rollover, 30000);

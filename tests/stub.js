@@ -6,6 +6,7 @@ const db = window.__db = {
   },
 };
 window.__writes = [];
+window.confirm = () => true;   // headless: dialogs would stop the run
 const listeners = {};
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const snap = (p) => ({ exists: () => p in db, data: () => copy(db[p]), metadata: { fromCache: false } });

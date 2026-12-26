@@ -192,6 +192,26 @@ per-item docs unless the data outgrows it.
 items; a finished item tied to a goal is one step. Phone opens on Today. PC opens on The line,
 with Dial, Squares and Goals.
 
+**Plan (PC tab):** 13 weeks by 7 days, Sunday to Saturday, printed on one A4 page. Entries live in
+`duties`, with optional `kind`, `repeat`, `until`, `end`, `time` and `prep`. Think of a repeat as a
+stamp: only the first date and the rule are saved, and `duties()` works out the rest for the dates
+on screen. Preparation is saved as "days before", so moving an event moves its preparation too.
+An app window older than this version drops the new fields when it saves, so reload every device after deploying.
+
+**The planning worksheet (inside Plan):** think of one notebook with two facing pages, saved in the same 13-week record.
+- *Dates* are the `duties` above with three more optional fields: `area`, `on` (chosen weekdays, 0 is Sunday) and `ex` (exceptions to a repeat). `ex` maps the date the rule gave to `''` (skipped) or a new date (moved), like a sticky note on a printed timetable. `rounds()` applies it; `occurrences()` stays the plain rule.
+- *Week table* is the `levels` map, one record per line: week (`w`), row, level 1 to 3, text, owner. One record per line means two devices seldom touch the same one.
+- *Areas* always carry two letters beside the colour, so black-and-white print still reads.
+- *Undo* is a removal flag taken back: `restoreRecord()` writes the old record with a newer time, so it also wins on other devices.
+- *Older windows:* they strip unknown fields but keep the time. At equal times `merge()` keeps the copy with more fields, so the device that still has them puts them back.
+- *Trying it without deploying:* `node tests/serve.mjs`, then `http://localhost:8500`. This uses your real sign-in and live data.
+
+**The chain and the scoreboard:** think of a gear train. The day is the only gear you turn; the rest move because of it.
+- `tactics` are the week's jobs, keyed by their Sunday (`w`). "Do today" (`pullTactic`) copies one onto an empty day line and stores its id there as `w`. `tacticDone()` looks for a ticked line with that id, so a tactic has no tick of its own that could disagree.
+- `drives` counts a goal's weekly action, keyed `goalId~day`. `marks` holds measured results, same key. One small record per goal per day means two devices rarely touch the same one.
+- `score()` turns those into a card. Only days already past are due, vacation days shrink the week's target, and a result is compared with the date it was measured.
+- `years` holds one line per year. `cycleYear()` picks the year most of the cycle falls in.
+
 **Saved apart from habits:** `users/{uid}/thirteen/state`, plus `localStorage['thirteen-<uid>']`.
 Each save reads the cloud copy and merges inside one transaction, so a device never replaces
 records it has not seen. Everything read from storage, the cloud or a backup goes through `clean()`.
@@ -217,3 +237,15 @@ match /users/{userId}/thirteen/{docId} {
 
 **Tests:** `node --test tests/core.test.mjs` (rules) and `node tests/ui.mjs` (the real page in
 headless Edge with a stand-in for Firebase; add `shots` for screenshots in `tests/.out`).
+
+## Signing in, and why the button waits
+
+Think of the login screen as a receptionist. While Google is still confirming you, the button is off, because a second tap would tear up the first request. `patch-signin-tried` in localStorage remembers which way was used (full-page redirect or popup window). If you come back signed out, the next tap uses the other one. A small plain script beside the main one offers Reload if the app code never loads.
+
+## Loading the cloud copy safely
+
+`userDocRef` stays empty until the cloud record has been read, so an old copy on the phone cannot overwrite it. `sync-merge.js` compares what the phone had at sign-in with what it has now, and adds only those changes to the cloud copy. Tests: `tests/sync-merge.test.mjs`.
+
+## The guide
+
+`help.js` holds the text behind every ? button. Change a control, change its line there.

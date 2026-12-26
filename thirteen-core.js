@@ -1,18 +1,20 @@
 // Thirteen: pure logic for the 13-week views. No DOM, no Firebase, so node can test it.
 //
-// State: { v, goals:{id:goal}, days:{'YYYY-MM-DD':{items:[{t,g,done}],u}}, parked:{id:{t,u,gone}},
-//          duties:{id:{title,date,u,gone}}, settings:{start,awayFrom,awayTo,u} }
+// State: { v, goals:{id:goal}, days:{'YYYY-MM-DD':{items:[{t,g,done, w,at}],u}}, parked:{id:{t,u,gone}},
+//          years:{'YYYY':{t,u}}, tactics:{id:{w:sunday,t,g,u,gone}}, drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u}},
+//          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,prep:[{t,n}],ex:{original:''|movedTo}}},
+//          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}}, settings:{start,awayFrom,awayTo,u} }
 // Every record carries `u` (when it last changed). Two copies merge record by record, newest wins,
 // so a tab that has been open for a week cannot wipe what another device saved since.
 
 export const DAYS = 91;
 export const WEEKS = 13;
-export const DEFAULT_START = '2027-01-04';
+export const DEFAULT_START = '2027-01-03';
 export const MAX_GOALS = 4;
 export const GOAL_COLORS = ['#58A6FF', '#F2B134', '#BC8CFF', '#FF8FAB'];
 
 export function emptyState() {
-  return { v: 1, goals: {}, days: {}, parked: {}, duties: {}, settings: { start: DEFAULT_START, awayFrom: '', awayTo: '', u: 0 } };
+  return { v: 1, goals: {}, days: {}, parked: {}, duties: {}, years: {}, tactics: {}, drives: {}, marks: {}, levels: {}, settings: { start: DEFAULT_START, awayFrom: '', awayTo: '', u: 0 } };
 }
 
 // ── dates (local calendar days, never UTC) ──
@@ -32,8 +34,9 @@ export function addDays(key, n) {
 export function diffDays(a, b) {
   return Math.round((dateOf(b) - dateOf(a)) / 86400000);
 }
-export function mondayOf(key) {
-  return addDays(key, -((dateOf(key).getDay() + 6) % 7));
+// Weeks run Sunday to Saturday.
+export function weekStart(key) {
+  return addDays(key, -dateOf(key).getDay());
 }
 export const dayIndex = (state, key) => diffDays(state.settings.start, key);
 export const keyAt = (state, i) => addDays(state.settings.start, i);
@@ -48,12 +51,20 @@ export const parkedList = (state) => Object.entries(state.parked).filter(([, p])
 
 export function dayItems(state, key) {
   const saved = state.days[key]?.items || [];
-  return [0, 1, 2].map((i) => ({ t: saved[i]?.t || '', g: saved[i]?.g || '', done: !!saved[i]?.done, u: saved[i]?.u || 0 }));
+  return [0, 1, 2].map((i) => ({ t: saved[i]?.t || '', g: saved[i]?.g || '', done: !!saved[i]?.done, w: saved[i]?.w || '', at: saved[i]?.at || '', u: saved[i]?.u || 0 }));
+}
+// A line keeps its tactic while it still shares a main word with it. Rewritten into something else, it lets go.
+function sameJob(a, b) {
+  const split = (v) => v.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const long = split(b).filter((w) => w.length > 3), want = long.length ? long : split(b), have = new Set(split(a));
+  return !want.length || want.some((w) => have.has(w));
 }
 export function setItem(state, key, i, patch, now) {
   const items = dayItems(state, key);
   items[i] = { ...items[i], ...patch, u: now };
-  if (!items[i].t.trim()) items[i].done = false;
+  if (!items[i].t.trim()) { items[i].done = false; items[i].w = ''; }
+  const tactic = state.tactics[items[i].w];
+  if (tactic && patch.t !== undefined && !sameJob(items[i].t, tactic.t)) items[i].w = '';
   state.days[key] = { items, u: now };
 }
 
@@ -109,6 +120,86 @@ export function carryOver(state, todayKey) {
   return null;
 }
 
+// ── the chain: year, 13 weeks, week, day ──
+// A year's aim is served by the goals, a goal by the week's tactics, a tactic by one line on a day.
+// Only the day is ever ticked. Everything above it is worked out, so no two levels can disagree.
+export const WEEK_TYPES = [{ name: 'Start', aim: 1 }, { name: 'Build', aim: 3 }, { name: 'Push', aim: 5 }, { name: 'Reset', aim: 1 }];
+export const MAX_TACTICS = 5;
+export function weekInfo(state, key) {
+  const i = dayIndex(state, weekStart(key));
+  if (i < 0 || i >= DAYS) return null;
+  const n = i / 7;
+  return { n: n + 1, ...(n === WEEKS - 1 ? { name: 'Review', aim: 1 } : WEEK_TYPES[n % 4]) };
+}
+// The year most of the cycle falls in.
+export const cycleYear = (state) => keyAt(state, 45).slice(0, 4);
+export const tacticDone = (state, id) => Object.values(state.days).some((d) => d.items.some((it) => it.w === id && it.done));
+export function tacticsFor(state, sunday) {
+  return Object.entries(state.tactics).filter(([, t]) => !t.gone && t.w === sunday).sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .map(([id, t]) => ({ id, ...t, done: tacticDone(state, id) }));
+}
+// Puts a tactic on the first empty line of a day. False when the day is full.
+export function pullTactic(state, id, key, now) {
+  const items = dayItems(state, key), tactic = state.tactics[id];
+  if (!tactic || tactic.gone) return false;
+  if (items.some((it) => it.w === id)) return true;
+  const i = items.findIndex((it) => !it.t.trim());
+  if (i < 0) return false;
+  setItem(state, key, i, { t: tactic.t, g: tactic.g, w: id, done: false }, now);
+  return true;
+}
+
+// ── scoreboard: the driver is what you do each week, the result is what it should move ──
+const pair = (goalId, key) => `${goalId}~${key}`;
+const weekDays = (sunday) => Array.from({ length: 7 }, (_, k) => addDays(sunday, k));
+export const drivesOn = (state, goalId, key) => state.drives[pair(goalId, key)]?.n || 0;
+export const drivesIn = (state, goalId, sunday) => weekDays(sunday).reduce((a, key) => a + drivesOn(state, goalId, key), 0);
+export function addDrive(state, goalId, key, by, now) {
+  state.drives[pair(goalId, key)] = { n: Math.min(20, Math.max(0, drivesOn(state, goalId, key) + by)), u: now };
+}
+export function setMark(state, goalId, key, v, now) { state.marks[pair(goalId, key)] = { v, u: now }; }
+export function lastMark(state, goalId, todayKey) {
+  let best = null;
+  for (const [k, m] of Object.entries(state.marks)) {
+    const [id, key] = k.split('~');
+    if (id === goalId && key <= todayKey && (!best || key > best.key)) best = { key, v: m.v };
+  }
+  return best;
+}
+// Vacation days shrink the week's target, so time away never shows as falling behind.
+function driveTarget(state, goal, sunday) {
+  return Math.ceil((goal.per * weekDays(sunday).filter((key) => !isAway(state, key)).length) / 7);
+}
+export function score(state, goal, todayKey) {
+  const index = dayIndex(state, todayKey), live = index >= 0 && index < DAYS;
+  // Share of the 13 weeks already behind you. The day you are in is still open.
+  const past = (i) => Math.min(1, Math.max(0, i / DAYS)), share = past(index), sunday = weekStart(todayKey);
+  let drive = null;
+  if (goal.drive) {
+    const n = drivesIn(state, goal.id, sunday), target = driveTarget(state, goal, sunday);
+    const home = weekDays(sunday).filter((key) => !isAway(state, key));
+    // Only days already behind you are due; today is still open.
+    const due = home.length ? Math.floor((target * home.filter((key) => key < todayKey).length) / home.length) : 0;
+    const weeks = Array.from({ length: WEEKS }, (_, w) => {
+      const s = keyAt(state, w * 7), want = driveTarget(state, goal, s), got = s > todayKey ? 0 : drivesIn(state, goal.id, s);
+      return s > sunday ? 'later' : !want ? 'away' : got >= want ? 'hit' : got ? 'some' : s === sunday ? 'later' : 'none';
+    });
+    drive = { n, target, today: drivesOn(state, goal.id, todayKey), short: Math.max(0, due - n), ok: n >= due, weeks };
+  }
+  let result;
+  if (goal.to !== undefined) {
+    const m = lastMark(state, goal.id, todayKey), now = m ? m.v : goal.from, span = goal.to - goal.from;
+    // Compared with the day it was measured, not with today.
+    const at = m ? past(dayIndex(state, m.key)) : 0;
+    const part = (now - goal.from) / span;
+    result = { kind: 'measure', now, share: Math.min(1, Math.max(0, part)), should: at, ok: m ? part >= at - 1e-9 : null, stale: !m || diffDays(m.key, todayKey) > 14 };
+  } else {
+    const done = stepsFor(state, goal.id, todayKey);
+    result = { kind: 'steps', now: done, share: Math.min(1, done / goal.total), should: share, ok: done >= Math.ceil(share * goal.total - 1e-9), stale: false };
+  }
+  return { live, drive, result, ok: drive ? drive.ok : result.ok };
+}
+
 // ── duties: the report dates are worked out, the rest are typed in ──
 export function nthWorkingDay(year, month, n) {
   let count = 0;
@@ -119,19 +210,124 @@ export function nthWorkingDay(year, month, n) {
   }
   return null;
 }
-export function duties(state) {
-  const out = [];
-  const end = addDays(state.settings.start, DAYS - 1);
-  const s = dateOf(state.settings.start);
-  for (let m = 0; m < 5; m++) {
+// How often a duty comes round. The keys are what is saved; the words are what the dropdown shows.
+export const REPEATS = {
+  '': 'Does not repeat', weekdays: 'Every weekday (Mon to Fri)', week: 'Every week', week2: 'Every 2 weeks', week4: 'Every 4 weeks',
+  month: 'Every month, same date', monthday: 'Every month, same weekday (e.g. first Sunday)', year: 'Every year',
+};
+export const KINDS = { event: 'Event', deadline: 'Deadline', commitment: 'Commitment' };
+export const MAX_LEAD = 120;
+// The five areas. The two letters travel with the colour, so black-and-white paper loses nothing.
+export const AREAS = {
+  faith: { name: 'Faith', tag: 'Fa', color: '#BC8CFF' }, family: { name: 'Family', tag: 'Fm', color: '#FF8FAB' },
+  health: { name: 'Health', tag: 'He', color: '#238636' }, work: { name: 'Work', tag: 'Wk', color: '#58A6FF' },
+  build: { name: 'Build', tag: 'Bu', color: '#F2B134' },
+};
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKLY = ['weekdays', 'week', 'week2', 'week4'];
+const MAX_EXCEPTIONS = 60;
+
+// The start date of every round of a duty that falls from..to.
+export function occurrences(d, from, to) {
+  const last = d.until && d.until < to ? d.until : to, out = [];
+  const keep = (key) => { if (key >= d.date && key >= from && key <= last) out.push(key); };
+  const days = { weekdays: 1, week: 7, week2: 14, week4: 28 }[d.repeat];
+  if ((days === 7 || days === 14) && d.on?.length) {
+    // Chosen weekdays. "Every 2 weeks" counts whole Sunday weeks from the week of the first date.
+    const anchor = weekStart(d.date);
+    for (let s = addDays(anchor, Math.max(0, Math.floor(diffDays(anchor, from) / days)) * days); s <= last; s = addDays(s, days)) for (const wd of d.on) keep(addDays(s, wd));
+  } else if (days) {
+    const skip = Math.max(0, Math.ceil(diffDays(d.date, from) / days)) * days;
+    for (let key = addDays(d.date, skip); key <= last; key = addDays(key, days)) if (days > 1 || dateOf(key).getDay() % 6) keep(key);
+  } else if (d.repeat) {
+    const s = dateOf(d.date), nth = Math.ceil(s.getDate() / 7);
+    for (let m = 0; ; m += d.repeat === 'year' ? 12 : 1) {
+      const y = s.getFullYear(), mo = s.getMonth() + m, len = new Date(y, mo + 1, 0).getDate();
+      if (keyOf(new Date(y, mo, 1)) > last) break;
+      let day = Math.min(s.getDate(), len);            // the 31st becomes the last day of a short month
+      if (d.repeat === 'monthday') {
+        day = 1 + ((s.getDay() - new Date(y, mo, 1).getDay() + 7) % 7) + (nth - 1) * 7;
+        if (day > len) day -= 7;                         // a fifth Sunday becomes the last one
+      }
+      keep(keyOf(new Date(y, mo, day)));
+    }
+  } else keep(d.date);
+  return out;
+}
+// The rounds that show from..to once skipped and moved ones are applied. `orig` is the date the rule gave.
+export function rounds(d, from, to) {
+  const ex = d.ex || {};
+  const out = occurrences(d, from, to).filter((key) => ex[key] === undefined).map((key) => ({ day: key, orig: key }));
+  for (const [orig, moved] of Object.entries(ex)) {
+    if (moved && moved >= from && moved <= to && occurrences(d, orig, orig).length) out.push({ day: moved, orig });
+  }
+  return out;
+}
+// '' skips that one round, a date moves it, null puts it back. Returns the record as it was, for undo.
+export function setOccurrence(state, id, orig, to, now) {
+  const prev = state.duties[id];
+  if (!prev || prev.gone || !prev.repeat) return null;
+  const ex = { ...prev.ex };
+  if (to === null || to === orig) delete ex[orig]; else ex[orig] = to;
+  const next = { ...prev, u: Math.max(now, prev.u + 1) };
+  if (Object.keys(ex).length) next.ex = ex; else delete next.ex;
+  state.duties[id] = next;
+  return prev;
+}
+// A removal is a flag with a newer time, so undo is the old record with a newer time still.
+export function removeRecord(state, map, id, now) {
+  const prev = state[map][id];
+  if (!prev || prev.gone) return null;
+  state[map][id] = { ...prev, gone: true, u: Math.max(now, prev.u + 1) };
+  return prev;
+}
+export function restoreRecord(state, map, id, prev, now) {
+  state[map][id] = { ...prev, u: Math.max(now, (state[map][id]?.u || 0) + 1) };
+}
+// Two or more events or deadlines in one week. Weekly repeats are the normal load, so they do not count.
+export const isBusy = (entries) => new Set(entries.filter((e) => (e.kind === 'event' || e.kind === 'deadline') && !WEEKLY.includes(e.repeat))
+  .map((e) => (e.id ? e.id + e.orig : e.title + e.date))).size >= 2;
+
+// ── the week table: what each part of home life gets at three levels ──
+export const LEVEL_ROWS = { school: 'Homeschool', home: 'Home (chores and responsibilities)', goals: 'Goals', biz: 'Business ideas' };
+export const LEVELS = ['Bare minimum', 'We have time', 'Best case'];
+export const OWNERS = { '': 'No owner', me: 'Me', her: 'Her', both: 'Both' };
+export const levelItems = (state, sunday, row, level) => Object.entries(state.levels)
+  .filter(([, x]) => !x.gone && x.w === sunday && (!row || x.r === row) && (!level || x.l === level))
+  .sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, x]) => ({ id, ...x }));
+// Fills an empty week from another one. A week that already has something is left alone.
+export function copyLevels(state, from, to, newId, now) {
+  if (levelItems(state, to).length) return 0;
+  const list = levelItems(state, from);
+  for (const { id, ...x } of list) state.levels[newId()] = { ...x, w: to, u: now };
+  return list.length;
+}
+
+// Every dated thing by day. Preparation is stored as "days before", so it moves with what it is for.
+// With no range: the reports inside the cycle, and typed duties up to a cycle either side.
+const RANK = { event: 0, deadline: 1, commitment: 2, prep: 3 };
+export function duties(state, from, to) {
+  const start = from || state.settings.start, end = to || addDays(state.settings.start, DAYS - 1), out = [];
+  for (let m = 0, s = dateOf(start); ; m++) {
     const first = new Date(s.getFullYear(), s.getMonth() + m, 1);
+    if (keyOf(first) > end) break;
     for (const [n, title] of [[5, 'Draft report'], [9, 'Final report']]) {
       const date = nthWorkingDay(first.getFullYear(), first.getMonth(), n);
-      if (date >= state.settings.start && date <= end) out.push({ date, title });
+      if (date >= start && date <= end) out.push({ date, title, kind: 'deadline', area: 'work' });
     }
   }
-  for (const [id, d] of Object.entries(state.duties)) if (!d.gone) out.push({ id, date: d.date, title: d.title });
-  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const a = from || addDays(start, -DAYS), b = to || addDays(end, DAYS);
+  const put = (entry) => { if (entry.date >= a && entry.date <= b) out.push(entry); };
+  for (const [id, d] of Object.entries(state.duties)) {
+    if (d.gone) continue;
+    const span = d.end ? diffDays(d.date, d.end) : 0, prep = d.prep || [];
+    for (const { day, orig } of rounds(d, addDays(a, -span), addDays(b, MAX_LEAD))) {
+      const more = { orig, ...(d.area ? { area: d.area } : {}), ...(d.repeat ? { repeat: d.repeat } : {}) };
+      for (let i = 0; i <= span; i++) put({ id, date: addDays(day, i), title: d.title, kind: d.kind || 'event', time: d.time || '', ...more, ...(i ? { cont: true } : {}) });
+      for (const p of prep) put({ id, date: addDays(day, -p.n), title: p.t, kind: 'prep', of: d.title, ...more });
+    }
+  }
+  return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : RANK[x.kind] - RANK[y.kind] || (x.time || '').localeCompare(y.time || '')));
 }
 
 // ── checking: storage, the cloud and backup files are all treated as untrusted ──
@@ -150,6 +346,37 @@ function cleanMap(map, isKey, fix) {
   return out;
 }
 const flag = (v) => (v.gone ? { gone: true } : {});
+const real = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9;
+const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const isPair = (v) => { const [id, key, more] = v.split('~'); return isId(id) && isDate(key) && more === undefined; };
+const words = (k, v, max) => (text(v, max).trim() ? { [k]: text(v, max).trim() } : {});
+// A goal's optional parts. A driver needs its weekly count, and a measure needs two different ends.
+function goalExtras(g) {
+  const per = Math.round(Number(g.per));
+  return {
+    ...words('why', g.why, 140), ...words('ifthen', g.ifthen, 160),
+    ...(text(g.drive, 60).trim() && per >= 1 && per <= 21 ? { ...words('drive', g.drive, 60), per } : {}),
+    ...(real(g.from) && real(g.to) && g.from !== g.to ? { from: g.from, to: g.to, ...words('unit', g.unit, 12) } : {}),
+  };
+}
+// Fields that are not in use are left out, so a plain duty looks the same as it did before repeats existed.
+function cleanDuty(d) {
+  const prep = (Array.isArray(d.prep) ? d.prep : []).filter((p) => isObj(p) && text(p.t, 60).trim()).slice(0, 12)
+    .map((p) => ({ t: text(p.t, 60), n: Math.min(MAX_LEAD, Math.round(num(p.n))) }));
+  const repeat = d.repeat && typeof d.repeat === 'string' && Object.hasOwn(REPEATS, d.repeat) ? d.repeat : '';
+  const on = (repeat === 'week' || repeat === 'week2') && Array.isArray(d.on) ? [...new Set(d.on.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : [];
+  const ex = repeat && isObj(d.ex) ? Object.entries(d.ex).filter(([k, v]) => isDate(k) && (v === '' || isDate(v))).sort().slice(-MAX_EXCEPTIONS) : [];
+  return {
+    title: text(d.title, 60), date: d.date, u: num(d.u),
+    ...(Object.hasOwn(KINDS, d.kind) && d.kind !== 'event' ? { kind: d.kind } : {}),
+    ...(repeat ? { repeat, ...(isDate(d.until) && d.until >= d.date ? { until: d.until } : {}) } : {}),
+    ...(typeof d.area === 'string' && Object.hasOwn(AREAS, d.area) ? { area: d.area } : {}),
+    ...(on.length ? { on } : {}), ...(ex.length ? { ex: Object.fromEntries(ex) } : {}),
+    ...(isDate(d.end) && d.end > d.date && diffDays(d.date, d.end) < DAYS ? { end: d.end } : {}),
+    ...(isTime(d.time) ? { time: d.time } : {}),
+    ...(prep.length ? { prep } : {}), ...flag(d),
+  };
+}
 export function clean(raw) {
   const s = isObj(raw) ? raw : {};
   const set = isObj(s.settings) ? s.settings : {};
@@ -158,31 +385,43 @@ export function clean(raw) {
     goals: cleanMap(s.goals, isId, (g, id) => {
       const total = Math.round(Number(g.total));
       if (!(total >= 1 && total <= 91)) return null;
-      return { id, name: text(g.name, 20), title: text(g.title, 100), total, color: GOAL_COLORS.includes(g.color) ? g.color : GOAL_COLORS[0], order: num(g.order), u: num(g.u), ...flag(g) };
+      return { id, name: text(g.name, 20), title: text(g.title, 100), total, color: GOAL_COLORS.includes(g.color) ? g.color : GOAL_COLORS[0], order: num(g.order), u: num(g.u), ...goalExtras(g), ...flag(g) };
     }),
     days: cleanMap(s.days, isDate, (d) => {
       if (!Array.isArray(d.items)) return null;
       const items = [0, 1, 2].map((i) => {
         const it = isObj(d.items[i]) ? d.items[i] : {};
-        return { t: text(it.t, 200), g: isId(it.g) ? it.g : '', done: it.done === true, u: num(it.u) };
+        return { t: text(it.t, 200), g: isId(it.g) ? it.g : '', done: it.done === true, u: num(it.u), ...(isId(it.w) ? { w: it.w } : {}), ...(isTime(it.at) ? { at: it.at } : {}) };
       });
       return { items, u: num(d.u) };
     }),
     parked: cleanMap(s.parked, isId, (p) => ({ t: text(p.t, 200), u: num(p.u), ...flag(p) })),
-    duties: cleanMap(s.duties, isId, (d) => (isDate(d.date) ? { title: text(d.title, 60), date: d.date, u: num(d.u), ...flag(d) } : null)),
+    duties: cleanMap(s.duties, isId, (d) => (isDate(d.date) ? cleanDuty(d) : null)),
+    years: cleanMap(s.years, (k) => /^\d{4}$/.test(k), (y) => ({ t: text(y.t, 140), u: num(y.u) })),
+    tactics: cleanMap(s.tactics, isId, (t) => (isDate(t.w) && text(t.t, 200).trim() ? { w: weekStart(t.w), t: text(t.t, 200), g: isId(t.g) ? t.g : '', u: num(t.u), ...flag(t) } : null)),
+    drives: cleanMap(s.drives, isPair, (d) => ({ n: Math.min(20, Math.round(num(d.n))), u: num(d.u) })),
+    marks: cleanMap(s.marks, isPair, (m) => (real(m.v) ? { v: m.v, u: num(m.u) } : null)),
+    levels: cleanMap(s.levels, isId, (x) => (isDate(x.w) && Object.hasOwn(LEVEL_ROWS, x.r) && [1, 2, 3].includes(x.l) && text(x.t, 120).trim()
+      ? { w: weekStart(x.w), r: x.r, l: x.l, t: text(x.t, 120), ...(x.o && Object.hasOwn(OWNERS, x.o) ? { o: x.o } : {}), u: num(x.u), ...flag(x) } : null)),
     settings: {
-      start: isDate(set.start) ? set.start : DEFAULT_START,
+      // A start saved when weeks began on Monday moves back to that week's Sunday.
+      start: isDate(set.start) ? weekStart(set.start) : DEFAULT_START,
       awayFrom: isDate(set.awayFrom) ? set.awayFrom : '',
       awayTo: isDate(set.awayTo) ? set.awayTo : '',
-      u: num(set.u),
+      // A moved start counts as newer, and an untouched record as 1, so an app window from before the
+      // move to Sundays takes this date instead of writing its Monday back for ever.
+      u: isDate(set.start) && weekStart(set.start) !== set.start ? num(set.u) + 1 : num(set.u) || 1,
     },
   };
 }
 
 // ── merge ──
+// Newer wins. At the same time, the copy with more fields wins: an older app window strips the fields
+// it does not know without changing `u`, and this is what puts them back.
+const beats = (v, old) => !old || (v.u || 0) > (old.u || 0) || ((v.u || 0) === (old.u || 0) && Object.keys(v).length > Object.keys(old).length);
 function mergeMap(a = {}, b = {}) {
   const out = { ...a };
-  for (const [k, v] of Object.entries(b)) if (!out[k] || (v.u || 0) > (out[k].u || 0)) out[k] = v;
+  for (const [k, v] of Object.entries(b)) if (beats(v, out[k])) out[k] = v;
   return out;
 }
 // A day is merged item by item: a tick on the phone and an edit on the PC to another line both stay.
@@ -190,7 +429,7 @@ function mergeDays(a, b) {
   const out = { ...a };
   for (const [k, v] of Object.entries(b)) {
     const mine = out[k];
-    out[k] = mine ? { items: mine.items.map((it, i) => (v.items[i].u > it.u ? v.items[i] : it)), u: Math.max(mine.u, v.u) } : v;
+    out[k] = mine ? { items: mine.items.map((it, i) => (beats(v.items[i], it) ? v.items[i] : it)), u: Math.max(mine.u, v.u) } : v;
   }
   return out;
 }
@@ -202,6 +441,11 @@ export function merge(a, b) {
     days: mergeDays(x.days, y.days),
     parked: mergeMap(x.parked, y.parked),
     duties: mergeMap(x.duties, y.duties),
+    years: mergeMap(x.years, y.years),
+    tactics: mergeMap(x.tactics, y.tactics),
+    drives: mergeMap(x.drives, y.drives),
+    marks: mergeMap(x.marks, y.marks),
+    levels: mergeMap(x.levels, y.levels),
     settings: y.settings.u > x.settings.u ? y.settings : x.settings,
   };
 }

@@ -10,7 +10,9 @@ test('dates are local calendar days across month ends', () => {
   assert.equal(T.addDays('2027-01-31', 1), '2027-02-01');
   assert.equal(T.addDays('2027-01-04', 90), '2027-04-04');
   assert.equal(T.diffDays('2027-03-01', '2027-04-04'), 34);
-  assert.equal(T.mondayOf('2027-01-10'), '2027-01-04');
+  assert.equal(T.weekStart('2027-01-10'), '2027-01-10');
+  assert.equal(T.weekStart('2027-01-09'), '2027-01-03');
+  assert.equal(T.clean({ settings: { start: '2027-01-04', u: 5 } }).settings.start, '2027-01-03');
 });
 
 test('only finished items with a live goal count, up to today', () => {
@@ -27,9 +29,9 @@ test('only finished items with a live goal count, up to today', () => {
 
 test('pace and countdown', () => {
   const s = state();
-  assert.equal(T.paceText(T.progress(s, '2026-12-24')), 'Starts in 11 days');
-  assert.equal(T.progress(s, '2027-01-10').pace, -4);      // day 7 of 91 with 52 steps: 4 due
-  assert.equal(T.paceText(T.progress(T.emptyState(), '2027-01-10')), 'No goals yet');
+  assert.equal(T.paceText(T.progress(s, '2026-12-24')), 'Starts in 10 days');
+  assert.equal(T.progress(s, '2027-01-09').pace, -4);      // day 7 of 91 with 52 steps: 4 due
+  assert.equal(T.paceText(T.progress(T.emptyState(), '2027-01-09')), 'No goals yet');
 });
 
 test('duties fall on real working days', () => {
@@ -101,4 +103,249 @@ test('a tick outside the 13 weeks counts nowhere', () => {
   assert.equal(T.stepsOn(s, T.addDays(s.settings.start, -1), 'a'), 0);
   assert.equal(T.stepsOn(s, s.settings.start, 'a'), 1);
   assert.equal(T.stepsOn(s, T.addDays(s.settings.start, T.DAYS)), 0);
+});
+
+test('repeats land on the right days', () => {
+  const on = (repeat, date, from, to, until) => T.occurrences({ date, repeat, until }, from, to);
+  assert.deepEqual(on('', '2027-02-01', '2027-01-03', '2027-04-03'), ['2027-02-01']);
+  assert.deepEqual(on('week', '2026-12-01', '2027-01-03', '2027-01-20'), ['2027-01-05', '2027-01-12', '2027-01-19']);
+  assert.deepEqual(on('week2', '2027-01-06', '2027-01-03', '2027-02-10', '2027-02-02'), ['2027-01-06', '2027-01-20']);
+  assert.deepEqual(on('weekdays', '2027-01-07', '2027-01-03', '2027-01-12'), ['2027-01-07', '2027-01-08', '2027-01-11', '2027-01-12']);
+  assert.deepEqual(on('month', '2027-01-31', '2027-01-03', '2027-04-03'), ['2027-01-31', '2027-02-28', '2027-03-31']);
+  assert.deepEqual(on('monthday', '2027-01-03', '2027-01-03', '2027-04-04'), ['2027-01-03', '2027-02-07', '2027-03-07', '2027-04-04']);
+  assert.deepEqual(on('monthday', '2027-01-31', '2027-02-01', '2027-03-31'), ['2027-02-28', '2027-03-28']);
+  assert.deepEqual(on('year', '2020-03-01', '2027-01-03', '2028-04-01'), ['2027-03-01', '2028-03-01']);
+});
+
+test('preparation counts back from its event, across the edge of the page, and moves with it', () => {
+  const s = T.emptyState();
+  s.duties.a = { title: 'Preach', date: '2027-04-11', prep: [{ t: 'Outline', n: 10 }], u: 1 };
+  const on = () => T.duties(s, '2027-01-03', '2027-04-03').filter((d) => d.id).map((d) => `${d.date} ${d.title}`);
+  assert.deepEqual(on(), ['2027-04-01 Outline']);
+  s.duties.a.date = '2027-02-14';
+  assert.deepEqual(on(), ['2027-02-04 Outline', '2027-02-14 Preach']);
+  s.duties.a = { title: 'Trip', date: '2027-01-01', end: '2027-01-04', u: 2 };
+  assert.deepEqual(on(), ['2027-01-03 Trip', '2027-01-04 Trip']);
+});
+
+test('a duty keeps its plan fields through checking, and bad ones are dropped', () => {
+  const full = { title: 'DGroup', date: '2027-01-08', u: 3, kind: 'commitment', repeat: 'week', until: '2027-03-01', time: '19:00', prep: [{ t: 'Read', n: 2 }] };
+  const plain = { title: 'Old one', date: '2027-01-09', u: 1 };
+  const bad = { title: 'x', date: '2027-01-09', u: 1, kind: 'toString', repeat: 'constructor', end: '2026-01-01', time: '25:00', prep: [null, { t: '' }] };
+  assert.deepEqual(T.clean({ duties: { a: full, b: plain, c: bad } }).duties, { a: full, b: plain, c: { title: 'x', date: '2027-01-09', u: 1 } });
+});
+
+// ── the worksheet: chosen weekdays, single rounds, areas, undo, the week table ──
+test('chosen weekdays, weekly and every 2 weeks, at both edges of the cycle', () => {
+  const d = (repeat, on, extra) => ({ date: '2027-01-05', repeat, on, ...extra });
+  assert.deepEqual(T.occurrences(d('week', [0, 2, 6]), '2027-01-03', '2027-01-16'), ['2027-01-05', '2027-01-09', '2027-01-10', '2027-01-12', '2027-01-16']);
+  assert.deepEqual(T.occurrences(d('week2', [1, 5]), '2027-01-03', '2027-02-05'), ['2027-01-08', '2027-01-18', '2027-01-22', '2027-02-01', '2027-02-05']);
+  assert.deepEqual(T.occurrences(d('week2', [6], { until: '2027-02-05' }), '2027-01-20', '2027-04-03'), ['2027-01-23']);
+  // the last day of the cycle is a Saturday; a two-week rule started long before still lands on it or skips it
+  assert.deepEqual(T.occurrences({ date: '2026-12-26', repeat: 'week2', on: [6] }, '2027-03-28', '2027-04-03'), ['2027-04-03']);
+  // no days chosen keeps the old behaviour
+  assert.deepEqual(T.occurrences(d('week', []), '2027-01-03', '2027-01-20'), ['2027-01-05', '2027-01-12', '2027-01-19']);
+});
+
+test('monthly rules hold at month ends and across a leap February', () => {
+  assert.deepEqual(T.occurrences({ date: '2027-12-31', repeat: 'month' }, '2028-01-01', '2028-04-30'), ['2028-01-31', '2028-02-29', '2028-03-31', '2028-04-30']);
+  assert.deepEqual(T.occurrences({ date: '2027-01-30', repeat: 'month' }, '2027-02-01', '2027-03-31'), ['2027-02-28', '2027-03-30']);
+});
+
+test('one round can be skipped or moved, and its preparation follows', () => {
+  const s = T.emptyState();
+  s.duties.a = { title: 'Club', date: '2027-01-05', repeat: 'week', prep: [{ t: 'Pack', n: 1 }], u: 1 };
+  const on = (from = '2027-01-03', to = '2027-01-23') => T.duties(s, from, to).filter((d) => d.id).map((d) => `${d.date} ${d.title}`);
+  T.setOccurrence(s, 'a', '2027-01-12', '', 2);
+  assert.deepEqual(on(), ['2027-01-04 Pack', '2027-01-05 Club', '2027-01-18 Pack', '2027-01-19 Club']);
+  T.setOccurrence(s, 'a', '2027-01-12', '2027-01-15', 3);
+  assert.deepEqual(on(), ['2027-01-04 Pack', '2027-01-05 Club', '2027-01-14 Pack', '2027-01-15 Club', '2027-01-18 Pack', '2027-01-19 Club']);
+  // moved into another week range, out of the one its rule date is in
+  T.setOccurrence(s, 'a', '2027-01-19', '2027-07-01', 4);
+  assert.deepEqual(on('2027-06-27', '2027-07-03').filter((x) => x === '2027-07-01 Club'), ['2027-07-01 Club']);
+  // a date the rule never gives is ignored
+  s.duties.a.ex['2027-01-13'] = '2027-01-22';
+  assert.ok(!on().includes('2027-01-22 Club'));
+  const kept = T.clean(s).duties.a;
+  assert.equal(kept.ex['2027-01-12'], '2027-01-15');
+  T.setOccurrence(s, 'a', '2027-01-12', null, 5);
+  assert.ok(on().includes('2027-01-12 Club'));
+});
+
+test('new duty fields are kept, bad ones dropped, and old records load unchanged', () => {
+  const full = { title: 'Club', date: '2027-01-05', u: 3, repeat: 'week2', area: 'faith', on: [2, 4], ex: { '2027-01-05': '', '2027-01-07': '2027-01-09' } };
+  const bad = { title: 'x', date: '2027-01-09', u: 1, area: 'toString', on: [9, 'a'], ex: { nope: '', '2027-01-09': 5 } };
+  const old = { title: 'Old one', date: '2027-01-09', u: 1 };
+  const c = T.clean({ duties: { a: full, b: bad, c: old } }).duties;
+  assert.deepEqual(c, { a: full, b: { title: 'x', date: '2027-01-09', u: 1 }, c: old });
+  const before = { v: 1, goals: {}, days: {}, parked: {}, duties: { c: old }, years: {}, tactics: {}, drives: {}, marks: {}, settings: { start: '2027-01-03', awayFrom: '', awayTo: '', u: 1 } };
+  assert.deepEqual(T.clean(before), { ...before, levels: {} });
+});
+
+test('the week table survives checking, merging and a backup round trip', () => {
+  const line = { w: '2027-01-17', r: 'school', l: 1, t: 'Read', o: 'both', u: 2 };
+  const c = T.clean({ levels: { a: line, b: { ...line, r: 'nope' }, c: { ...line, l: 4 }, d: { ...line, t: ' ' }, e: { ...line, o: 'constructor' }, f: { ...line, w: '2027-01-20' } } }).levels;
+  assert.deepEqual(Object.keys(c), ['a', 'e', 'f']);
+  assert.deepEqual(c.a, line);
+  assert.ok(!('o' in c.e));
+  assert.equal(c.f.w, '2027-01-17');
+  const s = T.merge(T.emptyState(), { levels: { a: line } });
+  assert.deepEqual(T.merge(T.emptyState(), JSON.parse(JSON.stringify(s))).levels.a, line);
+  let n = 0;
+  assert.equal(T.copyLevels(s, '2027-01-17', '2027-01-24', () => 'n' + ++n, 9), 1);
+  assert.equal(T.copyLevels(s, '2027-01-17', '2027-01-24', () => 'n' + ++n, 9), 0);
+  assert.equal(T.levelItems(s, '2027-01-24', 'school', 1)[0].o, 'both');
+});
+
+test('undo puts a removed record back, and the put-back wins over the removal elsewhere', () => {
+  const s = T.emptyState();
+  s.duties.a = { title: 'Trip', date: '2027-02-01', area: 'family', u: 5 };
+  s.levels.b = { w: '2027-01-17', r: 'home', l: 2, t: 'Floors', u: 5 };
+  for (const map of ['duties', 'levels']) {
+    const id = map === 'duties' ? 'a' : 'b', before = structuredClone(s[map][id]);
+    const prev = T.removeRecord(s, map, id, 5);
+    const other = structuredClone(s);
+    assert.equal(other[map][id].gone, true);
+    assert.equal(T.removeRecord(s, map, id, 6), null);
+    T.restoreRecord(s, map, id, prev, 5);
+    const merged = T.merge(other, s)[map][id];
+    assert.ok(!merged.gone);
+    assert.deepEqual({ ...merged, u: 5 }, before);
+  }
+});
+
+test('an older window that strips new fields is repaired by the copy that still has them', () => {
+  const rich = T.emptyState();
+  rich.duties.a = { title: 'Club', date: '2027-01-05', u: 7, repeat: 'week', area: 'faith', on: [2] };
+  rich.levels.b = { w: '2027-01-17', r: 'home', l: 1, t: 'Floors', u: 7 };
+  T.setItem(rich, '2027-01-05', 0, { t: 'x', at: '06:30' }, 7);
+  // what the version live today writes back: same times, fields it does not know left out
+  const stripped = structuredClone(rich);
+  delete stripped.levels;
+  stripped.duties.a = { title: 'Club', date: '2027-01-05', u: 7 };
+  delete stripped.days['2027-01-05'].items[0].at;
+  for (const m of [T.merge(stripped, rich), T.merge(rich, stripped)]) {
+    assert.deepEqual(m.duties.a, rich.duties.a);
+    assert.deepEqual(m.levels.b, rich.levels.b);
+    assert.equal(m.days['2027-01-05'].items[0].at, '06:30');
+  }
+});
+
+test('a week is busy with two events or deadlines, not counting weekly repeats', () => {
+  const e = (id, kind, repeat) => ({ id, orig: '2027-01-05', date: '2027-01-05', kind, repeat, title: id });
+  assert.equal(T.isBusy([e('a', 'event'), e('b', 'deadline')]), true);
+  assert.equal(T.isBusy([e('a', 'event'), e('a', 'event')]), false);
+  assert.equal(T.isBusy([e('a', 'event'), e('b', 'event', 'week'), e('c', 'commitment'), e('d', 'prep')]), false);
+});
+
+// ── the chain and the scoreboard ──
+function driven() { const s = state(); Object.assign(s.goals.a, { drive: 'Workout', per: 3, from: 100, to: 87 }); return s; }
+
+test('a tactic is done when the day line it became is done, and counts once', () => {
+  const s = state();
+  s.tactics.t1 = { w: '2027-01-03', t: 'Draft page', g: 'a', u: 1 };
+  assert.equal(T.pullTactic(s, 't1', '2027-01-05', 2), true);
+  assert.equal(T.pullTactic(s, 't1', '2027-01-05', 3), true);           // pressing twice adds one line
+  assert.equal(T.dayItems(s, '2027-01-05').filter((it) => it.t).length, 1);
+  assert.equal(T.tacticsFor(s, '2027-01-03')[0].done, false);
+  T.setItem(s, '2027-01-05', 0, { done: true }, 4);
+  assert.equal(T.tacticsFor(s, '2027-01-03')[0].done, true);
+  assert.equal(T.stepsFor(s, 'a', '2027-01-06'), 1);
+  T.setItem(s, '2027-01-05', 0, { t: '' }, 5);                          // emptying the line lets the tactic go
+  assert.equal(T.tacticsFor(s, '2027-01-03')[0].done, false);
+  assert.equal(T.dayItems(s, '2027-01-05')[0].w, '');
+  for (const i of [0, 1, 2]) T.setItem(s, '2027-01-06', i, { t: 'full' }, 6);
+  assert.equal(T.pullTactic(s, 't1', '2027-01-06', 7), false);
+});
+
+test('week types follow the block, and week 13 is the review', () => {
+  const s = state(), name = (w) => T.weekInfo(s, T.keyAt(s, (w - 1) * 7 + 3))?.name;
+  assert.deepEqual([1, 2, 3, 4, 5, 12, 13].map(name), ['Start', 'Build', 'Push', 'Reset', 'Start', 'Reset', 'Review']);
+  assert.equal(T.weekInfo(s, '2027-01-02'), null);
+  assert.equal(T.weekInfo(s, '2027-04-04'), null);
+  assert.equal(T.cycleYear(s), '2027');
+});
+
+test('a driver is only behind for days that have passed', () => {
+  const s = driven(), at = (key) => T.score(s, s.goals.a, key).drive;
+  assert.equal(at('2027-01-03').ok, true);                              // Sunday: nothing is due yet
+  assert.equal(at('2027-01-05').ok, true);
+  assert.deepEqual([at('2027-01-06').ok, at('2027-01-06').short], [false, 1]);
+  T.addDrive(s, 'a', '2027-01-06', 1, 5);
+  assert.deepEqual([at('2027-01-06').ok, at('2027-01-06').n, at('2027-01-06').today], [true, 1, 1]);
+  T.addDrive(s, 'a', '2027-01-06', -1, 6); T.addDrive(s, 'a', '2027-01-06', -1, 7);
+  assert.equal(at('2027-01-06').n, 0);
+  T.addDrive(s, 'a', '2027-01-06', 3, 8);
+  assert.deepEqual(at('2027-01-20').weeks.slice(0, 4), ['hit', 'none', 'later', 'later']);
+});
+
+test('vacation shrinks the week instead of counting as behind', () => {
+  const s = driven();
+  Object.assign(s.settings, { awayFrom: '2027-01-10', awayTo: '2027-01-19' });
+  const d = T.score(s, s.goals.a, '2027-01-19').drive;
+  assert.equal(d.ok, true);
+  assert.equal(d.weeks[1], 'away');
+  assert.equal(d.target, 2);                                            // four days at home of seven
+});
+
+test('a result is judged on the day it was measured, up or down', () => {
+  const s = driven(), at = (key) => T.score(s, s.goals.a, key).result;
+  assert.deepEqual([at('2027-01-20').ok, at('2027-01-20').stale], [null, true]);
+  T.setMark(s, 'a', '2027-01-09', 99, 5);                               // week 1 of 13, one of 13 kilos
+  assert.deepEqual([at('2027-01-09').ok, at('2027-01-20').ok, at('2027-01-20').stale], [true, true, false]);
+  assert.equal(at('2027-01-24').stale, true);
+  T.setMark(s, 'a', '2027-01-20', 101, 6);
+  assert.deepEqual([at('2027-01-20').ok, at('2027-01-20').share], [false, 0]);
+  assert.equal(T.score(s, s.goals.b, '2027-01-20').result.kind, 'steps');
+  assert.equal(T.score(s, s.goals.a, '2026-12-30').live, false);
+});
+
+test('a line rewritten into another job lets its tactic go, a small edit does not', () => {
+  const s = state(), key = '2027-01-05';
+  s.tactics.t1 = { w: '2027-01-03', t: 'Draft the page', g: 'a', u: 1 };
+  T.pullTactic(s, 't1', key, 2);
+  T.setItem(s, key, 0, { t: 'Draft page two' }, 3);
+  assert.equal(T.dayItems(s, key)[0].w, 't1');
+  T.setItem(s, key, 0, { t: 'Buy the milk' }, 4); T.setItem(s, key, 0, { done: true }, 5);
+  assert.equal(T.tacticsFor(s, '2027-01-03')[0].done, false);
+});
+
+test('today is never counted as already missed', () => {
+  const s = driven(); s.goals.b.total = 13;
+  const at = (id, key) => T.score(s, s.goals[id], key);
+  assert.equal(at('b', '2027-01-03').ok, true);
+  assert.equal(at('b', '2027-01-10').ok, false);
+  T.setItem(s, '2027-01-04', 0, { t: 'x', g: 'b', done: true }, 2);
+  assert.equal(at('b', '2027-01-10').ok, true);
+  delete s.goals.a.drive;
+  assert.equal(at('a', '2027-01-03').ok, null);
+  T.setMark(s, 'a', '2027-01-03', 100, 3);
+  assert.equal(at('a', '2027-01-03').ok, true);
+});
+
+test('new records survive checking and merging, and broken ones are dropped', () => {
+  const phone = driven(), pc = driven(), bad = '"><b>';
+  T.addDrive(phone, 'a', '2027-01-06', 1, 10);
+  T.setMark(pc, 'a', '2027-01-06', 98.5, 11);
+  pc.years['2027'] = { t: 'Strong and present', u: 12 };
+  pc.tactics.t1 = { w: '2027-01-06', t: 'Draft', g: 'a', u: 13 };
+  T.setItem(phone, '2027-01-06', 0, { t: 'x', w: 't1', at: '06:30' }, 14);
+  const m = T.merge(phone, pc);
+  assert.ok(T.same(m, T.merge(pc, phone)));
+  assert.equal(T.drivesOn(m, 'a', '2027-01-06'), 1);
+  assert.equal(T.lastMark(m, 'a', '2027-01-07').v, 98.5);
+  assert.equal(m.tactics.t1.w, '2027-01-03');
+  assert.deepEqual([m.goals.a.drive, m.goals.a.per, m.goals.a.from, m.goals.a.to], ['Workout', 3, 100, 87]);
+  assert.deepEqual([m.days['2027-01-06'].items[0].w, m.days['2027-01-06'].items[0].at], ['t1', '06:30']);
+  const c = T.clean({
+    goals: { g1: { total: 5, drive: 'x', per: 0, from: 5, to: 5, why: 7 }, g2: { total: 5, from: '1', to: 2 } },
+    drives: { 'a~nope': { n: 1 }, [bad]: { n: 1 }, 'a~2027-01-06~x': { n: 1 }, 'a~2027-01-06': { n: 1e9 } },
+    marks: { 'a~2027-01-06': { v: 'NaN' } }, years: { [bad]: { t: 'x' } }, tactics: { t: { w: bad, t: 'x' } },
+    days: { '2027-01-06': { items: [{ t: 'x', w: bad, at: '99:99' }] } },
+  });
+  assert.equal(JSON.stringify([c.goals.g1.drive, c.goals.g1.from, c.goals.g1.why, c.goals.g2.to]), '[null,null,null,null]');
+  assert.deepEqual([c.drives, c.marks, c.years, c.tactics], [{ 'a~2027-01-06': { n: 20, u: 0 } }, {}, {}, {}]);
+  assert.deepEqual(c.days['2027-01-06'].items[0], { t: 'x', g: '', done: false, u: 0 });
+  // Firestore refuses undefined, so nothing may be saved as undefined
+  assert.ok(!JSON.stringify(m, (k, v) => (v === undefined ? 'UNDEF' : v)).includes('UNDEF'));
 });

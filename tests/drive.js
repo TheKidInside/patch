@@ -65,6 +65,60 @@ async function run(mode) {
   check('the warning goes once a goal is picked', !/Not counted/.test(text()));
   check('long text lines can wrap', $('[data-k="text-0"]').tagName === 'TEXTAREA');
 
+  // year, goal, week, day and the scoreboard
+  press('[data-tab="setup"]');
+  const yearForm = $('form[data-form="year"]'); yearForm.elements.t.value = 'Strong <b>and</b> present'; yearForm.requestSubmit(); await settle();
+  const goalForm = () => $(`form[data-form="goal"][data-id="${goalId('Family')}"]`);
+  const fill = (o) => { for (const [k, v] of Object.entries(o)) type(goalForm().elements[k], v); goalForm().requestSubmit(); };
+  fill({ drive: 'Full workout', from: '98', to: '94', unit: 'kg' });
+  check('a driver without a number says what is missing', /how many times a week/.test(text()) && goalForm().elements.drive.value === 'Full workout' && goalForm().querySelector('details').open);
+  fill({ per: '3', why: 'For the family', ifthen: 'If mornings fail, then one set at lunch' }); await settle();
+  const fam = () => saved().goals[goalId('Family')];
+  check('driver and measure saved', fam().drive === 'Full workout' && fam().per === 3 && fam().from === 98 && fam().to === 94, JSON.stringify(fam()));
+  check('a goal without extras stays plain', !('drive' in saved().goals[goalId('Work')]) && !('from' in saved().goals[goalId('Work')]));
+  press('[data-act="tab"][data-tab="line"]');
+  const card = () => $(`[data-k="dr-${goalId('Family')}"]`).closest('.t13-score').textContent;
+  check('behind before anything is logged', /0 of 3/.test(card()) && /1 to catch up/.test(card()) && /For the family/.test(card()) && /one set at lunch/.test(card()), card());
+  press(`[data-k="dr-${goalId('Family')}"]`); await settle();
+  check('+1 puts it on track', /1 of 3/.test(card()) && !/one set at lunch/.test(card()) && /On track/.test(card()) && saved().drives[goalId('Family') + '~2027-01-21'].n === 1, card());
+  press(`[data-k="du-${goalId('Family')}"]`); await settle();
+  check('it can be taken back', /0 of 3/.test(card()) && $(`[data-k="du-${goalId('Family')}"]`).disabled);
+  press(`[data-k="dr-${goalId('Family')}"]`);
+  const mark = $(`form[data-form="mark"]`); type(mark.elements.v, '97.2'); mark.requestSubmit(); await settle();
+  check('the new number shows', /97.2 kg now, going to 94 kg/.test(card()), card());
+  $('form[data-form="tactic"]').requestSubmit();
+  check('an empty tactic says what to do', /Write the tactic first/.test(text()));
+  for (const t of ['Draft the page', 'Send <i>it</i>']) { const f = $('form[data-form="tactic"]'); f.elements.t.value = t; f.elements.g.value = goalId('Work'); f.requestSubmit(); }
+  await settle();
+  check('tactics belong to this week', Object.values(saved().tactics).filter((t) => t.w === '2027-01-17').length === 2 && /Push week: aim for about 5. 0 of 2 done/.test(text()), text().slice(0, 900));
+  press('.t13-tactics [data-act="pull"]'); await settle();
+  check('Do today fills the empty line with its goal', saved().days['2027-01-21'].items[2].t === 'Draft the page' && saved().days['2027-01-21'].items[2].g === goalId('Work'));
+  press('.t13-tactics [data-act="pull"]');
+  check('a full day says so', /All three lines for today are used/.test(text()));
+  press('[data-k="done-2"]'); await settle();
+  check('ticking the day ticks the week', /1 of 2 done/.test($('.t13-tactics').textContent) && /2 of 52 steps/.test(text()));
+  choose($('[data-k="at-0"]'), '06:30'); await settle();
+  check('must-do has a time and says what it moves', saved().days['2027-01-21'].items[0].at === '06:30' && /Moves Work: Trend pages/.test(text()));
+  check('no typed markup became real', !view().querySelector('b b, .t13-tactics i'));
+  if (mode === 'desk') { press('[data-act="tab"][data-tab="line"]'); check('the strip joins year to day', /Strong <b>and<\/b> present.*Work, Build, Ministry, Family.*Week 3, Push.*1 of 2 tactics done.*Today.*Send the trend page/.test($('.t13-chain').textContent.replace(/\s+/g, ' ')), $('.t13-chain').textContent); }
+  if (mode === 'phone') for (const w of [320, 375, 414]) {
+    view().style.maxWidth = w + 'px'; await sleep(60);
+    const box = $('[data-k="goal-0"]').getBoundingClientRect(), edge = $('.t13-day').getBoundingClientRect();
+    check(`goal menu is usable at ${w}px`, box.width >= 120 && box.left >= edge.left && view().scrollWidth <= view().clientWidth + 1, `${box.width} ${view().scrollWidth}`);
+    view().style.maxWidth = '';
+  }
+  press('[data-tab="setup"]');
+  const part = () => $(`form[data-form="goal"][data-id="${goalId('Family')}"] details`);
+  part().open = true; await sleep(60);
+  window.__remote('users/test/thirteen/state', JSON.parse(JSON.stringify(saved()))); await sleep(60);
+  check('an opened section stays open through a sync', part().open);
+  press('[data-act="tab"][data-tab="line"]');
+  $(`[data-k="dr-${goalId('Family')}"]`).focus(); $(`[data-k="du-${goalId('Family')}"]`).focus(); press(`[data-k="du-${goalId('Family')}"]`);
+  check('focus stays on the card when minus reaches zero', document.activeElement?.dataset.k === 'dr-' + goalId('Family'), document.activeElement?.outerHTML.slice(0, 80));
+  check('nothing runs off the side', view().scrollWidth <= view().clientWidth + 1, `${view().scrollWidth} > ${view().clientWidth}`);
+  press('[data-k="done-2"]'); type($('[data-k="text-2"]'), ''); await settle();
+  check('emptying the line gives the tactic back', /0 of 2 done/.test(($('.t13-tactics').textContent, press('[data-act="tab"][data-tab="setup"]'), press('[data-act="tab"][data-tab="line"]'), $('.t13-tactics').textContent)));
+
   if (mode === 'desk') {
     press('[data-tab="dial"]');
     check('dial draws 91 marks for each of 4 goals', view().querySelectorAll('.ticks path').length === 364);
@@ -83,6 +137,30 @@ async function run(mode) {
     press('.t13-week [data-act="week"][data-n="7"]');
     check('next week shows', /Week 4,/.test(text()), text().slice(0, 300));
     press('[data-act="today"]');
+
+    press('[data-tab="plan"]');
+    check('plan draws 7 days by 13 weeks', view().querySelectorAll('.pd').length === 91 && view().querySelectorAll('.pw').length === 13);
+    const set = (name, value) => type($(`.t13-planform [name="${name}"]`), value);
+    press('.pd[data-day="2027-02-14"]');
+    check('clicking a day sets the date', $('.t13-planform [name="date"]').value === '2027-02-14');
+    set('title', 'Preach <b>'); press('[data-act="addprep"]');
+    check('adding preparation keeps what was typed', $('.t13-planform [name="title"]').value === 'Preach <b>');
+    set('pt0', 'Outline'); set('pn0', '7');
+    $('.t13-planform').requestSubmit(); await settle();
+    check('preparation lands a week before', /Outline/.test($('.pd[data-day="2027-02-07"]').textContent) && !$('.pd b b'));
+    set('title', 'DGroup'); set('date', '2027-01-08'); choose($('.t13-planform [name="kind"]'), 'commitment');
+    $('.t13-planform [name="repeat"]').value = 'week'; $('.t13-planform [name="repeat"]').dispatchEvent(new Event('input', { bubbles: true }));
+    $('.t13-planform').requestSubmit(); await settle();
+    check('a weekly commitment fills its column', view().querySelectorAll('.pe.commitment[data-id]').length === 13);
+    press('.pd[data-day="2027-02-14"] .pe.event'); set('date', '2027-02-21'); $('.t13-planform').requestSubmit(); await settle();
+    check('moving the event moves its preparation', /Outline/.test($('.pd[data-day="2027-02-14"]').textContent) && !/Outline/.test($('.pd[data-day="2027-02-07"]').textContent));
+    check('saved to the cloud record', Object.values(saved().duties).some((d) => d.repeat === 'week') && Object.values(saved().duties).some((d) => d.prep?.[0].n === 7));
+    set('title', 'Backwards'); set('date', '2027-01-08'); set('end', '2027-01-01'); $('.t13-planform').requestSubmit();
+    check('a last day before the date is refused', /last day is before/.test(text()) && $('.t13-planform [name="title"]').value === 'Backwards');
+    press('[data-act="planclear"]');
+    press('[data-act="traymove"][data-n="1"]');
+    check('the next 13 weeks follow on', !!$('.pd[data-day="2027-04-04"]') && !$('.pd[data-day="2027-04-03"]'));
+    press('[data-act="traymove"][data-n="-1"]'); press('[data-tab="line"]');
   }
 
   // another device saves something newer: both survive
@@ -133,9 +211,133 @@ async function run(mode) {
   check('habit logs for yesterday kept', habitDoc.logs['2027-01-20'].jdi === 2);
   for (const v of ['history', 'journal', 'workout', 'settings', 't13']) window.go(v);
   check('every screen opens', view().classList.contains('active'));
+
+  // nothing pressed is ever silent, and nothing typed is lost
+  const on = (id) => getComputedStyle(document.getElementById(id)).display !== 'none' && document.getElementById(id).classList.contains('open');
+  type($('[data-k="text-2"]'), ''); press('[data-k="done-2"]');
+  check('Done on an empty line says what to do', /Write the task first/.test(text()) && document.activeElement?.dataset.k === 'text-2');
+  type($('[data-k="park"]'), 'half an idea'); press('[data-k="done-0"]'); press('[data-k="done-0"]');
+  check('a half-typed idea survives a redraw', $('[data-k="park"]').value === 'half an idea');
+  press('[data-tab="setup"]'); window.go('today'); window.go('t13');
+  check('the 13 weeks tab always leads home', !$('form[data-form="dates"]'));
+  for (const v of ['today', 'history', 'journal', 'workout', 'settings']) {
+    window.go(v); document.querySelector('#hActions .help-btn').click(); await sleep(60);
+    check('guide opens on ' + v, on('helpModal') && document.querySelectorAll('#helpBody dt').length > 3);
+    document.getElementById('helpClose').click(); await sleep(320);
+  }
+  window.go('t13'); press('.t13-help'); await sleep(60);
+  check('guide opens on 13 weeks', on('helpModal')); document.getElementById('helpClose').click(); await sleep(320);
+  if (mode === 'phone') {
+    window.go('history');
+    const kept = JSON.stringify(window.__db['users/test'].logs);
+    document.querySelector('#calGridMob .cal-day:not([disabled])').click(); await sleep(60);
+    check('a calendar tap opens the day and changes nothing', on('editModal') && JSON.stringify(window.__db['users/test'].logs) === kept);
+    window.closeModal(); await sleep(400);
+    window.go('journal'); window.openNewEntry(); window.selectPrompt(0);
+    document.getElementById('transcriptBox').value = 'kept text'; window.showStep(1); window.selectPrompt(1);
+    check('changing the question keeps the writing', document.getElementById('transcriptBox').value === 'kept text');
+    document.getElementById('creationTagLabel').value = 'Homeschool'; window.saveEntry(); await settle();
+    const j = window.__db['users/test'].journal[0];
+    check('entry saved with the tag still in the box', j?.content === 'kept text' && j.customTags.some((t) => t.label === 'Homeschool'), JSON.stringify(j));
+  }
+  check('login screen gone once signed in', getComputedStyle(document.getElementById('loginScreen')).display === 'none');
+}
+
+// The worksheet, driven the way a first-time user would: type, pick, press.
+async function worksheet(mode) {
+  window.print = () => {};
+  const open = () => press(mode === 'desk' ? '[data-act="tab"][data-tab="plan"]' : '.t13-phone [data-tab="plan"]');
+  if (mode === 'desk') press('[data-act="tab"][data-tab="line"]');
+  open();
+  const form = () => $('.t13-planform');
+  const field = (name) => form().querySelector(`[name="${name}"]`);
+  const set = (name, value) => type(field(name), value);
+  const submit = async () => { form().requestSubmit(); await settle(); };
+  const duty = (title) => Object.entries(saved().duties).find(([, d]) => d.title === title && !d.gone) || [];
+  const days = (title) => [...view().querySelectorAll(mode === 'desk' ? '.pd .pe' : '.t13-agenda .pl')].filter((e) => e.textContent.includes(title))
+    .map((e) => (mode === 'desk' ? e.closest('.pd').dataset.day : e.previousElementSibling.textContent));
+  check('the plan opens with no date filled in', field('date').value === '', field('date').value);
+  check('the empty hint shows only when nothing is added', /Nothing added yet/.test(form().textContent) === !Object.values(saved()?.duties || {}).some((d) => !d.gone));
+  const picker = () => getComputedStyle(form().querySelector('.days')).display;
+  check('weekday boxes stay out of the way', picker() === 'none');
+  set('title', 'Club night'); set('area', 'faith'); set('date', '2027-01-05'); set('repeat', 'week2');
+  check('weekday boxes show for weekly repeats', picker() === 'flex');
+  for (const i of [2, 4]) { const b = form().querySelectorAll('[name="on"]')[i]; b.checked = true; b.dispatchEvent(new Event('input', { bubbles: true })); }
+  set('until', '2027-02-04'); await submit();
+  const [cid, club] = duty('Club night');
+  check('chosen weekdays and area saved', club?.area === 'faith' && JSON.stringify(club.on) === '[2,4]' && club.repeat === 'week2', JSON.stringify(club));
+  check('every 2 weeks on two days, up to the end date', days('Club night').length === 6, JSON.stringify(days('Club night')));
+  check('the area shows as letters too', /Fa Club night/.test(view().textContent));
+  // one round: skip, undo, move, put back
+  const openOne = async (day) => { press(`[data-act="planopen"][data-id="${cid}"][data-day="${day}"]`); await sleep(40); };
+  await openOne('2027-01-07'); press('[data-act="skip"]'); await settle();
+  check('one round skipped', days('Club night').length === 5 && saved().duties[cid].ex['2027-01-07'] === '');
+  press('[data-act="undo"]'); await settle();
+  check('undo brings the skipped round back', days('Club night').length === 6 && !saved().duties[cid].ex);
+  await openOne('2027-01-07'); set('moveto', '2027-01-09'); press('[data-act="moveone"]'); await settle();
+  check('one round moved', saved().duties[cid].ex['2027-01-07'] === '2027-01-09' && days('Club night').length === 6);
+  if (mode === 'desk') check('it sits on the new day', days('Club night').includes('2027-01-09') && !days('Club night').includes('2027-01-07'));
+  await openOne('2027-01-07'); set('title', 'Club evening'); await submit();
+  check('changing the series keeps the moved one', saved().duties[cid].ex?.['2027-01-07'] === '2027-01-09' && saved().duties[cid].title === 'Club evening');
+  await openOne('2027-01-07'); press('[data-act="putback"]'); await settle();
+  check('put back', !saved().duties[cid].ex);
+  // remove and undo
+  await openOne('2027-01-05'); press('.t13-planform [data-act="dropduty"]'); await settle();
+  check('removed at once, with an undo bar', !days('Club evening').length && /Removed “Club evening”/.test(text()) && saved().duties[cid].gone);
+  press('[data-act="undo"]'); await settle();
+  check('undo restores it', days('Club evening').length === 6 && !saved().duties[cid].gone);
+  // busy weeks and the filter
+  for (const [title, day, area] of [['Venue visit', '2027-03-23', 'family'], ['Report due', '2027-03-25', 'work']]) { set('title', title); set('area', area); set('date', day); await submit(); }
+  const busyWeek = () => (mode === 'desk' ? $('.pd[data-day="2027-03-23"]').classList.contains('busy') : !!$('.t13-agenda section.busy'));
+  check('two events in a week mark it busy', busyWeek() && /BUSY/.test(text()));
+  press('[data-area="family"]'); await sleep(30);
+  check('the filter shows one area', days('Venue visit').length === 1 && !days('Report due').length && !days('Club evening').length);
+  press('[data-area=""]'); await sleep(30);
+  check('All shows them again', days('Report due').length === 1);
+  // the week table
+  press('[data-mode="table"]'); await sleep(40);
+  check('week table is 4 rows by 3 levels, empty', view().querySelectorAll('.lvc').length === 12 && !view().querySelector('.lvi') && /Nothing here yet/.test(text()));
+  const add = async (row, l, value) => { const f = $(`form[data-form="level"][data-r="${row}"][data-l="${l}"]`); type(f.elements.t, value); f.requestSubmit(); await sleep(40); };
+  await add('school', 1, 'Read <b>aloud</b>'); await add('home', 2, 'Laundry'); await add('biz', 3, 'List ideas'); await settle();
+  const items = () => Object.entries(saved().levels || {}).filter(([, x]) => !x.gone);
+  check('lines saved to the 13-week record', items().length === 3 && !view().querySelector('.lvc b'), JSON.stringify(saved().levels));
+  check('the add box is ready for the next one', document.activeElement?.dataset.k?.endsWith('biz-3'), document.activeElement?.dataset.k);
+  const line = (value) => [...view().querySelectorAll('.lvi textarea')].find((e) => e.value === value);
+  choose(line('Laundry').parentElement.querySelector('select'), 'both'); await settle();
+  type(line('Laundry'), 'Laundry and floors'); await settle();
+  check('owner and edited text saved', items().some(([, x]) => x.t === 'Laundry and floors' && x.o === 'both'));
+  press(`[data-act="droplevel"][data-id="${line('List ideas').dataset.id}"]`); await settle();
+  check('a line removed', !line('List ideas') && items().length === 2);
+  press('[data-act="undo"]'); await settle();
+  check('and brought back', !!line('List ideas') && items().length === 3);
+  const rubbed = line('Laundry and floors'); type(rubbed, ''); choose(rubbed, ''); await settle(); await sleep(300);
+  press('[data-act="undo"]'); await settle();
+  check('a rubbed-out line can be undone whole', !!line('Laundry and floors'));
+  press('[data-act="tablemove"][data-n="7"]'); await sleep(40);
+  check('the next week starts empty', !view().querySelector('.lvi') && !!$('[data-act="copyweek"]'));
+  press('[data-act="copyweek"]'); await settle();
+  check('copy the week before', view().querySelectorAll('.lvi').length === 3 && items().length === 6);
+  press('[data-act="printblank"]'); await sleep(30);
+  check('blank sheet has no entries', !view().querySelector('.lvi') && view().querySelectorAll('.lines').length === 12 && /Week of ___/.test(text()));
+  window.dispatchEvent(new Event('afterprint')); await sleep(30);
+  check('the screen comes back after printing', view().querySelectorAll('.lvi').length === 3);
+  press('[data-mode="dates"]'); press('[data-act="printblank"]'); await sleep(30);
+  check('blank grid has 91 days and no typed entries', view().querySelectorAll('.pd').length === 91 && !view().querySelector('.pd .pe'));
+  window.dispatchEvent(new Event('afterprint')); await sleep(30);
+  if (mode === 'phone') for (const m of ['dates', 'table']) {
+    press(`[data-mode="${m}"]`);
+    for (const w of [320, 375, 414]) {
+      view().style.maxWidth = w + 'px'; await sleep(60);
+      check(`${m} fits ${w}px`, view().scrollWidth <= view().clientWidth + 1, `${view().scrollWidth} > ${view().clientWidth}`);
+      view().style.maxWidth = '';
+    }
+  }
+  press('[data-mode="dates"]');
+  press(mode === 'desk' ? '[data-act="tab"][data-tab="line"]' : '.t13-planbar [data-tab="line"]');
 }
 
 async function shot(name) {
+  const paper = /^(editplan|table|blankplan|blanktable)$/.test(name) || name === 'phoneplan' || name === 'phonetable';
   await seed();
   const state = JSON.parse(JSON.stringify(saved()));
   const id = (n) => goalId(n);
@@ -144,9 +346,35 @@ async function shot(name) {
   day(12, ['Pull the sales data', 'Work', true]); day(13, ['Sermon notes', 'Ministry', true]); day(14, ['Term plan', 'Family', true]);
   day(18, ['Close the access list', 'Work', true]); day(19, ['Outline the trend page', 'Work', true], ['Ten frame', 'Family', true]);
   day(20, ['Draft the trend page', 'Work', true]); day(21, ['Send the trend page', 'Work', false], ['Outline Sunday message', 'Ministry', false], ['Print the ten frame', 'Family', false]);
+  state.years = { 2027: { t: 'Strong, present and ahead of month-end', u: 1 } };
+  Object.assign(state.goals[id('Family')], { title: 'Down to 94 kg', drive: 'Full workout', per: 3, from: 98, to: 94, unit: 'kg', u: Date.now() });
+  Object.assign(state.goals[id('Work')], { drive: 'One-hour block on the pack', per: 4, u: Date.now() });
+  state.drives = {}; for (const d of ['04', '06', '08', '11', '14', '18', '20']) state.drives[`${id('Family')}~2027-01-${d}`] = { n: 1, u: 1 };
+  for (const d of ['04', '05', '06', '07', '12', '18']) state.drives[`${id('Work')}~2027-01-${d}`] = { n: 1, u: 1 };
+  state.marks = { [`${id('Family')}~2027-01-17`]: { v: 97.1, u: 1 } };
+  state.tactics = { t1: { w: '2027-01-17', t: 'Send the trend page', g: id('Work'), u: 1 }, t2: { w: '2027-01-17', t: 'Draft the sync check', g: id('Build'), u: 1 }, t3: { w: '2027-01-10', t: 'Book the venue', g: id('Ministry'), u: 1 } };
+  Object.assign(state.days['2027-01-21'].items[0], { w: 't1', at: '06:30' });
+  if (/plan|table/.test(name)) state.levels = Object.fromEntries([['school', 1, 'Read aloud, 15 minutes', 'her'], ['school', 2, 'One math page', 'her'], ['school', 3, 'Nature walk and journal', 'both'], ['home', 1, 'Dishes and one load of laundry', 'both'], ['home', 2, 'Floors', 'me'], ['home', 3, 'Clear out the storage shelf', ''], ['goals', 1, 'Two workouts', 'me'], ['goals', 2, 'Third workout', 'me'], ['biz', 1, 'Write down one idea', 'both'], ['biz', 3, 'Cost the best idea', 'me']].map(([r, l, t, o], i) => ['lv' + i, { w: '2027-01-17', r, l, t, o, u: 1 }]));
+  if (/plan/.test(name)) Object.assign(state.duties, {
+    s4: { title: 'Budget review', date: '2027-02-16', u: 1, kind: 'deadline', area: 'work' },
+    s5: { title: 'Gym', date: '2027-01-04', u: 1, kind: 'commitment', repeat: 'week', on: [1, 3, 5], area: 'health' },
+    s1: { title: 'Preach', area: 'faith', date: '2027-02-14', u: 1, prep: [{ t: 'Choose text', n: 21 }, { t: 'Outline', n: 10 }, { t: 'Slides', n: 4 }, { t: 'Run-through', n: 1 }] },
+    s2: { title: 'DGroup', area: 'faith', date: '2027-01-08', u: 1, kind: 'commitment', repeat: 'week', time: '19:00' },
+    s3: { title: 'Family trip', area: 'family', date: '2027-03-18', end: '2027-03-20', u: 1, prep: [{ t: 'Book stay', n: 40 }, { t: 'Pack', n: 1 }] },
+  });
   window.__remote('users/test/thirteen/state', state);
   await settle();
   if (name === 'today') { window.go('today'); return; }
+  if (paper || name === 'plan') {
+    window.print = () => {};
+    press('[data-act="tab"][data-tab="line"]');
+    press(name.startsWith('phone') ? '.t13-phone [data-tab="plan"]' : '[data-act="tab"][data-tab="plan"]');
+    if (/table/.test(name)) press('[data-mode="table"]');
+    if (name === 'editplan') { press('[data-act="planopen"][data-id="s5"][data-day="2027-01-06"]'); press('[data-act="skip"]'); await settle(); press('[data-act="planopen"][data-id="s5"][data-day="2027-01-11"]'); }
+    if (/blank/.test(name)) press('[data-act="printblank"]');
+    document.activeElement?.blur();
+    return;
+  }
   press(name === 'phone' ? '[data-tab="line"]' : `[data-act="tab"][data-tab="${name === 'setup' ? 'setup' : name}"]`);
   document.activeElement?.blur();
 }
@@ -154,7 +382,7 @@ async function shot(name) {
 await sleep(600);
 try {
   if (params.get('shot')) await shot(params.get('shot'));
-  else await run(params.get('run'));
+  else { await run(params.get('run')); window.go('t13'); await worksheet(params.get('run')); }
 } catch (e) { check('driver', false, e.stack); }
 if (!params.get('shot')) {
   const pre = document.createElement('pre');

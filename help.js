@@ -1,0 +1,141 @@
+// The guide behind every "?" button: what each screen is for, what each control does, what the words mean.
+// Plain data first, so the same text can be reused outside the app.
+export const GUIDE = {
+  t13: {
+    title: '13 weeks',
+    why: 'Your plan for the next 13 weeks. Write the one thing that matters today and tick it when it is done.',
+    start: 'New here? Tap “Add your goals” and add one. Then come back and write today’s must-do.',
+    items: [
+      ['One must-do', 'The single thing that makes today count. It saves as you type.'],
+      ['If there is room', 'Two optional extras. Leave them empty on a hard day.'],
+      ['Goal menu', 'Says which goal the task moves. It appears once you have added a goal.'],
+      ['Done', 'Ticks the task. If it has a goal, that goal moves one step. Tap again to undo.'],
+      ['Carry over', 'Shows when your last must-do was not finished. One tap brings it to today.'],
+      ['At', 'The time you will do the must-do. A time makes it far more likely to happen.'],
+      ['Scoreboard', 'One card per goal. The big number is how often you did the weekly action. Tap +1 when you do it, on the day.'],
+      ['When it gets hard', 'Your own if-then line. It appears on the card only when that goal is behind.'],
+      ['Thin bar on a card', 'The result itself. The small black line is where an even pace would be.'],
+      ['Thirteen small boxes', 'One for each week. Dark green means you reached that week’s number.'],
+      ['This week’s tactics', 'Up to five small jobs for the week. “Do today” puts one on today’s list, and ticking it there ticks it here.'],
+      ['Year, 13 weeks, week, today (PC)', 'The strip at the top. Each box serves the one before it.'],
+      ['Coming up', 'Your next three dated duties. It is a list to read, not buttons.'],
+      ['Plan: Dates', 'The 13 weeks on one page (a list by week on the phone). Give each entry a name, a date and, if you like, an area and a time.'],
+      ['Areas', 'Faith, Family, Health, Work and Build. Each has a colour and two letters. The buttons at the top show one area at a time.'],
+      ['How often?', 'Weekly or every 2 weeks on the days you tick, monthly by date or by weekday, and more. “Repeat until” is optional.'],
+      ['Only the one of…', 'Open one round of a repeating entry to skip it or move it. “Put back” reverses it.'],
+      ['Undo', 'After removing, skipping or moving, a bar at the bottom puts it back.'],
+      ['Week table', 'Homeschool, home, goals and business ideas, each at three levels, with an owner. One table for each week.'],
+      ['Copy the week before', 'Shows on an empty week. It copies every line and owner across.'],
+      ['Print and Print blank', 'What you see on A4, or an empty sheet to fill in by pen. A filter prints only that area.'],
+      ['BUSY', 'A week with two or more events or deadlines. Weekly repeats are not counted.'],
+      ['Goals and dates', 'Where you add goals, set your start date and vacation, and add duties.'],
+      ['Parking box', 'A place to drop ideas so they stop distracting you. You look at them again when a check-in comes.'],
+    ],
+    words: [
+      ['Step', 'One finished task that is tied to a goal.'],
+      ['Driver', 'The weekly action that moves a goal, such as three workouts. You control it, so it is what you track.'],
+      ['Week types', 'Start and Reset weeks are light, Build is medium, Push is the big one.'],
+      ['Pace', 'Steps done compared with where an even spread over 91 days would put you.'],
+      ['Check-in', 'The end of weeks 4, 8 and 13. That is when you change the plan.'],
+      ['Practice days', 'Days before your start date. You can use everything, but steps do not count yet.'],
+      ['Duty', 'Something you must do on a fixed date. The two month-end report dates are added for you.'],
+    ],
+  },
+  today: {
+    title: 'Habits',
+    why: 'Mark how each habit went today. It takes under a minute.',
+    items: [
+      ['A habit row', 'Tap to move through Full, Never Zero, Missed, then blank.'],
+      ['Just Do It', 'Tap + each time you start a task without putting it off. Tap − to correct it.'],
+      ['Blue + at the top', 'Goes to Settings, ready to type a new habit.'],
+      ['Bar at the top', 'One segment for each habit, coloured by today’s status.'],
+    ],
+    words: [
+      ['Full', 'You did all of it.'],
+      ['Never Zero', 'You did a small version. It still keeps the streak.'],
+      ['Missed', 'It did not happen. This ends the streak.'],
+      ['Streak', 'Days in a row marked Full or Never Zero.'],
+    ],
+  },
+  history: {
+    title: 'Calendar',
+    why: 'One habit across a whole month, so you can see the pattern and fix a day you forgot.',
+    items: [
+      ['Habit buttons', 'Choose which habit the month shows. Swipe sideways for more.'],
+      ['A day', 'Opens that day so you can change any habit. Future days are locked.'],
+      ['Arrows', 'Move one month back or forward.'],
+      ['Three boxes', 'Totals for the month and habit you are looking at.'],
+    ],
+    words: [],
+  },
+  journal: {
+    title: 'Journal',
+    why: 'Write or speak a short reflection. Saving one ticks the Journal habit for that day.',
+    items: [
+      ['New entry', 'Pick a question, or Custom entry, then write.'],
+      ['Microphone', 'Turns speech into text, in English or Filipino. Not every phone browser supports it.'],
+      ['Search', 'Looks in titles and text.'],
+      ['All, Tags, Topics, People', 'Show only entries carrying that kind of label. Tap a label below them to narrow it further.'],
+      ['Select', 'Choose several entries and export them together as a ZIP file.'],
+      ['An entry', 'Opens it to read, edit, label, export or delete.'],
+      ['Export to Obsidian', 'Saves the entry as a note file that you can put in your vault.'],
+    ],
+    words: [],
+  },
+  workout: {
+    title: 'Workout',
+    why: 'Short sets spread through the day. The blue line above each exercise is your cue to do one.',
+    items: [
+      ['− and +', 'Set the weight and reps before you log.'],
+      ['Log set', 'Saves the set and adds XP. Three sets of a lift is the most per day.'],
+      ['At limit +1', 'Turn on before logging if you had only 1 or 2 reps left. Heavy days only.'],
+      ['Boss set', 'Fridays only. One set to failure. Beat last Friday for 3 extra XP.'],
+      ['A logged set', 'Tap it to remove it.'],
+      ['Injury pass', 'Back or elbow pain? This counts the lift as covered without doing it.'],
+      ['Log round, +10 min', 'Record core rounds and walking.'],
+    ],
+    words: [
+      ['XP', 'Points. 25 in a day keeps the streak.'],
+      ['Clear', 'How many lifts you have covered. Covering all of them adds 5 XP.'],
+      ['Heavy, light, rest', 'Heavy is Monday, Wednesday and Friday. Sunday is rest: core and a walk.'],
+    ],
+  },
+  settings: {
+    title: 'Settings',
+    why: 'Your list of habits, your backup and your account.',
+    items: [
+      ['Six dots', 'Hold and drag to change the order.'],
+      ['Bin', 'Removes a habit, after asking. Journal has a lock because it ticks itself.'],
+      ['Add habit', 'Type a name, then tap the button.'],
+      ['Export to Files', 'Saves everything in one backup file.'],
+      ['Import a backup', 'Loads a backup file back in.'],
+      ['Sign out', 'Your data stays in your account.'],
+    ],
+    words: [],
+  },
+};
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const list = (rows) => `<dl class="help-list">${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`;
+
+let opener = null;
+export function openHelp(view) {
+  const g = GUIDE[view];
+  if (!g) return;
+  opener = document.activeElement;
+  const el = document.getElementById('helpModal');
+  document.getElementById('helpTitle').textContent = g.title;
+  document.getElementById('helpBody').innerHTML = `<p class="help-why">${esc(g.why)}</p>${g.start ? `<p class="help-start">${esc(g.start)}</p>` : ''}
+    <h3>What everything does</h3>${list(g.items)}${g.words.length ? `<h3>What the words mean</h3>${list(g.words)}` : ''}`;
+  el.style.display = 'flex';
+  document.getElementById('helpBody').scrollTop = 0;
+  void el.offsetWidth;   // lets the sheet slide in from its closed position
+  el.classList.add('open');
+  document.getElementById('helpClose').focus({ preventScroll: true });
+}
+export function closeHelp() {
+  const el = document.getElementById('helpModal');
+  el.classList.remove('open');
+  setTimeout(() => { if (!el.classList.contains('open')) el.style.display = 'none'; }, 260);
+  opener?.focus?.({ preventScroll: true });
+}

@@ -8,9 +8,11 @@
       "**/node_modules/**",
       "docs/**",
       "tests/**",
-      "*.md"
+      "*.md",
+      "*.cmd"
     ],
     "headers": [
+      { "source": "/", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
       {
         "source": "**/*.@(html|js|css)",
         "headers": [

@@ -403,6 +403,14 @@
       width: 100%; min-height: 48px; background: var(--accent); color: #fff;
       border: none; border-radius: var(--r-sm); font-size: 15px; font-weight: 600;
     }
+    .help-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border-2); background: var(--card); font-size: 17px; font-weight: 700; flex: none; }
+    .record-hint.warn { color: var(--danger); font-weight: 600; }
+    .help-why { font-size: 16px; line-height: 1.5; }
+    .help-start { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--accent-bg); color: var(--accent-dk); font-size: 14px; line-height: 1.5; }
+    #helpBody h3 { margin: 20px 0 4px; font-size: 14px; font-weight: 700; }
+    .help-list > div { padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+    .help-list dt { font-size: 15px; font-weight: 600; }
+    .help-list dd { margin-top: 2px; font-size: 14px; line-height: 1.5; color: var(--body); }
     .modal-done.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border-2); }
 
     #modalHabits { display: flex; flex-direction: column; gap: 8px; }
@@ -824,6 +832,7 @@
       border: 0; border-radius: var(--r-sm); background: var(--ink); color: #fff; font-size: 16px; font-weight: 600;
     }
     .google-btn:hover { background: #1F2937; }
+    .google-btn:disabled { background: var(--border); color: var(--body); cursor: default; }
     .login-error {
       display: none; font-size: 12px; line-height: 1.5; color: var(--danger); background: var(--danger-bg);
       border: 1px solid #F5C2BC; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word;
@@ -1005,9 +1014,13 @@
 
     /* phones: bigger things to tap */
     @media (max-width: 1023px) {
-      .chip, .cat-tab, .snk-pass { min-height: 40px; }
-      .stp-btn { height: 40px; }
-      .del-btn { width: 40px; height: 40px; }
+      .chip, .cat-tab, .snk-pass, .snk-pill { min-height: 44px; }
+      .snk-pill { border-radius: 22px; padding: 0 14px; }
+      .stp-btn { width: 44px; height: 44px; }
+      .stp-val { font-size: 13px; }
+      .stp { gap: 0; }
+      .del-btn { width: 44px; height: 44px; }
+      .ms-lbl { white-space: normal; }
     }
   </style>
   <link rel="stylesheet" href="thirteen.css">
@@ -1051,7 +1064,7 @@
           <div class="today-cols">
             <section class="habits-block" aria-labelledby="habH">
               <div class="block-head">
-                <h2 id="habH"><span class="mob-only">Habits</span><span class="desk-only">Today's habits</span></h2>
+                <h2 id="habH">Today's habits</h2>
                 <span class="block-sub"><span class="mob-only">Tap to change status</span><span class="desk-only">Set a status for each habit</span></span>
               </div>
               <div id="habitList"></div>
@@ -1115,7 +1128,7 @@
               </div>
               <div class="cal-grid mob-only" id="calGridMob"></div>
               <div class="cal-grid desk-only" id="calGridDesk"></div>
-              <p class="cal-hint mob-only" id="calHint">Tap any day to edit</p>
+              <p class="cal-hint mob-only" id="calHint">Tap a day to open and change it</p>
               <div class="cal-legend desk-only">
                 <span><span class="sw sw-full"></span>Full</span>
                 <span><span class="sw sw-nz"></span>Never Zero</span>
@@ -1238,7 +1251,7 @@
       </button>
       <button type="button" class="nav-btn" id="nav-today" onclick="go('today')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
-        Today
+        Habits
       </button>
       <button type="button" class="nav-btn" id="nav-history" onclick="go('history')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
@@ -1269,6 +1282,16 @@
       <div class="nav-acct" id="navAccount"></div>
     </div>
   </nav>
+
+  <!-- GUIDE (help.js) -->
+  <div class="modal-overlay" id="helpModal" style="display:none" onclick="if(event.target===this)closeHelp()" onkeydown="if(event.key==='Escape')closeHelp()" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-header"><div class="modal-date-title" id="helpTitle"></div></div>
+      <div class="modal-body" id="helpBody"></div>
+      <div class="modal-footer"><button type="button" class="modal-done" id="helpClose" onclick="closeHelp()">Got it</button></div>
+    </div>
+  </div>
 
   <!-- DAY EDIT MODAL (habits) -->
   <div class="modal-overlay" id="editModal" onclick="handleOverlayClick(event)" role="dialog" aria-modal="true" aria-labelledby="modalDateTitle">
@@ -1374,7 +1397,7 @@
         </div>
         <div class="entry-actions">
           <button type="button" class="btn-outline" onclick="cancelNewEntry()">Cancel</button>
-          <button type="button" class="btn-primary journal-save-btn" id="saveEntryBtn" onclick="saveEntry()" disabled>Save entry</button>
+          <button type="button" class="btn-primary journal-save-btn" id="saveEntryBtn" onclick="saveEntry()">Save entry</button>
         </div>
       </div>
 
@@ -1431,6 +1454,7 @@
         </div>
 
       </div>
+      <div class="modal-footer"><button type="button" class="modal-done secondary" onclick="closeEntryDetail()">Close</button></div>
     </div>
   </div>
 
@@ -1457,14 +1481,29 @@
       </li>
     </ul>
     <div class="login-cta">
-      <button type="button" class="google-btn" onclick="signInWithGoogle()">Continue with Google</button>
-      <div id="loginError" class="login-error"></div>
+      <div id="loginError" class="login-error" role="alert"></div>
+      <button type="button" class="google-btn" id="loginBtn" onclick="signInWithGoogle()" disabled>Opening Patch…</button>
     </div>
   </div>
 </div>
 
+<script>
+  // Runs even when the app's own code cannot load (no connection, half-finished update), so the
+  // sign-in button never stays greyed out.
+  setTimeout(function () {
+    if (window.patchLoaded) return;
+    var btn = document.getElementById('loginBtn'), msg = document.getElementById('loginError');
+    msg.textContent = 'Patch could not finish loading. Check your connection, then reload.';
+    msg.style.display = 'block';
+    btn.textContent = 'Reload';
+    btn.disabled = false;
+    btn.onclick = function reloadPatch() { location.reload(); };
+  }, 12000);
+</script>
 <script type="module">
   import * as Thirteen from "./thirteen.js";
+  import { openHelp, closeHelp } from "./help.js";
+  import { replay } from "./sync-merge.js";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
   import { getFirestore, doc, setDoc, getDoc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
@@ -1572,33 +1611,42 @@
     // Its own record and its own listener, so it never waits on, or rewrites, the habit data.
     t13(() => Thirteen.connectUser({ db, uid: user.uid, doc, runTransaction, onSnapshot }));
 
-    userDocRef = doc(db, "users", user.uid);
-
-    // Load cloud data on sign-in
-    try {
-      const docSnap = await getDoc(userDocRef);
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        if (data.habits)  habits  = data.habits;
-        if (data.logs)    logs    = data.logs;
-        if (data.journal) journal = data.journal;
-        if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
-        if (migrateHabitNames(habits)) await persist();
+    // Nothing is written to the cloud until its copy has been read: userDocRef stays empty until then,
+    // and anything tapped in the meantime is added to that copy.
+    userDocRef = null;
+    const ref  = doc(db, "users", user.uid);
+    const base = JSON.parse(JSON.stringify({ habits, logs, journal }));
+    const adopt = async (data) => {
+      const mine    = { habits, logs, journal };
+      const changed = JSON.stringify(mine) !== JSON.stringify(base);
+      if (data) ({ habits, logs, journal } = replay(base, mine, data));
+      if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
+      const renamed = migrateHabitNames(habits);
+      userDocRef = ref;
+      if (!data || changed || renamed) await persist();
+      else {
         localStorage.setItem('habits',  JSON.stringify(habits));
         localStorage.setItem('logs',    JSON.stringify(logs));
         localStorage.setItem('journal', JSON.stringify(journal));
-      } else {
-        // First-time user — push local data to cloud
-        await persist();
       }
+    };
+
+    // Load cloud data on sign-in
+    try {
+      const docSnap = await getDoc(ref);
+      await adopt(docSnap.exists() ? docSnap.data() : null);   // no record yet: first-time user
     } catch (e) {
       console.warn('Firestore load failed, using local data:', e);
     }
 
     // Subscribe to realtime updates
     if (unsubSnapshot) unsubSnapshot();
-    unsubSnapshot = onSnapshot(userDocRef, (docSnap) => {
-      if (docSnap.exists()) {
+    unsubSnapshot = onSnapshot(ref, (docSnap) => {
+      if (!userDocRef) {   // the first load failed; this is the cloud copy arriving late
+        if (!docSnap.exists() && docSnap.metadata?.fromCache) return;
+        adopt(docSnap.exists() ? docSnap.data() : null);
+        renderActive();
+      } else if (docSnap.exists()) {
         const data = docSnap.data();
         if (data.habits)  habits  = data.habits;
         if (data.logs)    logs    = data.logs;
@@ -1755,7 +1803,7 @@
   function streakText(n) { return n > 0 ? `${n}-day streak` : 'Start a streak today'; }
 
   // ── NAVIGATION ──────────────────────────────────────────────────────────────
-  const VIEW_TITLES = { t13: '13 weeks', today: 'Today', history: 'Calendar', journal: 'Journal', workout: 'Workout', settings: 'Settings' };
+  const VIEW_TITLES = { t13: '13 weeks', today: 'Habits', history: 'Calendar', journal: 'Journal', workout: 'Workout', settings: 'Settings' };
 
   function renderHeader(v) {
     const both = (m, d) => `<span class="mob-only">${m}</span><span class="desk-only">${d}</span>`;
@@ -1783,7 +1831,8 @@
     };
     document.getElementById('hEye').innerHTML       = EYEBROW[v] || '';
     document.getElementById('hTitle').textContent   = VIEW_TITLES[v];
-    document.getElementById('hActions').innerHTML   = ACTIONS[v] || '';
+    document.getElementById('hActions').innerHTML   = (ACTIONS[v] || '') +
+      `<button type="button" class="help-btn" onclick="openHelp('${v}')" aria-label="What is on this screen?">?</button>`;
   }
 
   function go(v) {
@@ -1794,7 +1843,8 @@
     navBtn.classList.add('active');
     navBtn.setAttribute('aria-current', 'page');
     renderHeader(v);
-    renderActive();
+    if (v === 't13') t13(() => Thirteen.home());
+    else renderActive();
   }
 
   function goAddHabit() {
@@ -2030,17 +2080,9 @@
   function calPickHabit(id) { calHabit = id; renderCalendar(); }
   function calSelectDay(dk) { calSelDay = dk; renderCalendar(); }
 
-  // Phone: tap a day to cycle the chosen habit; on the JDI chip it opens the day editor.
+  // Phone: tap a day to open it. One stray tap no longer rewrites that day.
   function calTapDay(dk) {
-    if (dk > todayKey()) return;
-    if (calHabit === '__jdi') { openModal(dk); return; }
-    const log  = getLog(dk);
-    const cur  = log.habits[calHabit] || null;
-    const next = CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length];
-    if (next === null) delete log.habits[calHabit];
-    else log.habits[calHabit] = next;
-    persist();
-    renderCalendar();
+    if (dk <= todayKey()) openModal(dk);
   }
 
   function calSetStatus(dk, id, k) {
@@ -2071,7 +2113,7 @@
 
     const overlay = document.getElementById('editModal');
     overlay.style.display = 'flex';
-    requestAnimationFrame(() => overlay.classList.add('open'));
+    void overlay.offsetWidth; overlay.classList.add('open');
   }
 
   function renderModalHabits() {
@@ -2279,7 +2321,7 @@
         return catMatch && t.label === filterTagLabel;
       }));
     } else if (filterCategory !== 'all') {
-      entries = entries.filter(e => (e.customTags || []).some(t => t.category === filterCategory));
+      entries = entries.filter(e => allTagsFor(e).some(t => t.category === filterCategory));
     }
     return entries;
   }
@@ -2508,7 +2550,7 @@ ${entry.content}
       if (draft && activeView() === 'journal') {
         showStep(2);
         modal.style.display = 'flex';
-        requestAnimationFrame(() => modal.classList.add('open'));
+        void modal.offsetWidth; modal.classList.add('open');
       } else {
         s2.style.display = 'none';
       }
@@ -2548,7 +2590,7 @@ ${entry.content}
     showStep(1);
     const modal = document.getElementById('newEntryModal');
     modal.style.display = 'flex';
-    requestAnimationFrame(() => modal.classList.add('open'));
+    void modal.offsetWidth; modal.classList.add('open');
   }
 
   function closeNewEntry() {
@@ -2560,6 +2602,7 @@ ${entry.content}
   }
 
   function cancelNewEntry() {
+    if (hasDraft() && !confirm('Discard this entry?')) return;
     stopRecording();
     clearEntryForm();
     if (!editorInline()) closeNewEntry();
@@ -2597,7 +2640,6 @@ ${entry.content}
     document.getElementById('creationTagLabel').value    = '';
     document.getElementById('transcriptBox').value       = '';
     document.getElementById('titleInputBox').value       = '';
-    document.getElementById('saveEntryBtn').disabled     = true;
     document.getElementById('recordHint').textContent    = 'Tap a mic to start recording';
     document.getElementById('titleMicBtn').className     = 'field-mic-btn idle';
     document.getElementById('titleMicBtn').innerHTML   = MIC_SVG;
@@ -2638,7 +2680,13 @@ ${entry.content}
     renderCreationTags();
   }
 
+  // Going back to pick another question keeps what is already written.
+  function hasDraft() {
+    return !!(document.getElementById('transcriptBox').value.trim() || document.getElementById('titleInputBox').value.trim());
+  }
+
   function selectPrompt(idx) {
+    if (hasDraft()) { usePrompt(idx); showStep(2); return; }
     activePromptIdx = idx;
     const p = PROMPTS[idx];
     document.getElementById('entryPromptInput').value = p.text;
@@ -2648,13 +2696,14 @@ ${entry.content}
       creationTags.push({ label: p.tag, category: 'tags' });
       renderCreationTags();
     }
+    chipTag = p.tag;
     showStep(2);
   }
 
   function selectBlankEntry() {
     activePromptIdx = null;
     document.getElementById('entryPromptInput').value = '';
-    resetStep2Fields();
+    if (!hasDraft()) resetStep2Fields();
     showStep(2);
   }
 
@@ -2711,8 +2760,10 @@ ${entry.content}
     };
 
     recognition.onerror = (e) => {
-      document.getElementById('recordHint').textContent = 'Mic error: ' + e.error + '. Try typing instead.';
-      stopRecording();
+      stopRecording();   // resets the hint, so the reason goes in after it
+      document.getElementById('recordHint').textContent = /not-allowed|service-not-allowed/.test(e.error)
+        ? 'The microphone is blocked. Allow it in your phone settings, or type instead.'
+        : 'Mic error: ' + e.error + '. Try typing instead.';
     };
 
     recognition.onend = () => { if (isRecording) recognition.start(); };
@@ -2770,15 +2821,21 @@ ${entry.content}
   }
 
   function updateSaveBtn() {
-    const content = document.getElementById('transcriptBox').value.trim();
-    document.getElementById('saveEntryBtn').disabled = !content;
+    if (document.getElementById('transcriptBox').value.trim()) document.getElementById('recordHint').classList.remove('warn');
   }
 
   function onTranscriptInput() { updateSaveBtn(); }
 
   function saveEntry() {
     const content   = document.getElementById('transcriptBox').value.trim();
-    if (!content) return;
+    if (!content) {
+      const hint = document.getElementById('recordHint');
+      hint.textContent = 'Write something here first';
+      hint.classList.add('warn');
+      document.getElementById('transcriptBox').focus();
+      return;
+    }
+    addCreationTag();   // a tag typed but not added still counts
     const rawTitle  = document.getElementById('titleInputBox').value.trim();
     const entryDate = document.getElementById('entryDate').value || todayKey();
     const entryPrompt = document.getElementById('entryPromptInput').value.trim();
@@ -2828,10 +2885,11 @@ ${entry.content}
 
     const modal = document.getElementById('entryDetailModal');
     modal.style.display = 'flex';
-    requestAnimationFrame(() => modal.classList.add('open'));
+    void modal.offsetWidth; modal.classList.add('open');
   }
 
   function closeEntryDetail() {
+    if (document.getElementById('entryEditMode').style.display !== 'none' && editChanged() && !confirm('Discard your changes?')) return;
     const modal = document.getElementById('entryDetailModal');
     modal.classList.remove('open');
     modal.addEventListener('transitionend', () => { modal.style.display = 'none'; }, { once: true });
@@ -2903,11 +2961,17 @@ ${entry.content}
     document.getElementById('entryEditMode').style.display = '';
   }
 
+  function editChanged() {
+    const entry = journal.find(e => e.id === currentDetailId);
+    return !!entry && (document.getElementById('editTextarea').value !== entry.content ||
+      document.getElementById('editTitleInput').value !== entry.title || document.getElementById('editDateInput').value !== entry.date);
+  }
+
   function saveEdit() {
     const content  = document.getElementById('editTextarea').value.trim();
     const title    = document.getElementById('editTitleInput').value.trim();
     const newDate  = document.getElementById('editDateInput').value || todayKey();
-    if (!content) return;
+    if (!content) { alert('An entry needs some text. To remove it, use Delete.'); return; }
     const entry = journal.find(e => e.id === currentDetailId);
     if (!entry) return;
     const oldDate  = entry.date;
@@ -2962,11 +3026,61 @@ ${entry.content}
   }
 
   // ── AUTH ────────────────────────────────────────────────────────────────────
+  // The button is live only when a tap can help. While a sign-in is still finishing, a second
+  // tap would throw it away and start again, which looked like an endless login loop.
+  let loginTimer = null;
+  function loginButton(text, busy) {
+    const btn = document.getElementById('loginBtn');
+    btn.textContent = text;
+    btn.disabled = busy;
+  }
+  function loginWait(text) {
+    loginButton(text, true);
+    clearTimeout(loginTimer);
+    loginTimer = setTimeout(() => {
+      showLoginMessage('This is taking longer than usual. Check your connection, then try again.');
+      loginButton('Continue with Google', false);
+    }, 20000);
+  }
+  function showLoginMessage(text) {
+    const el = document.getElementById('loginError');
+    el.textContent = text;
+    el.style.display = text ? 'block' : 'none';
+  }
+
+  // Remembers which way was tried, so coming back signed out is noticed and the other way is used next.
+  const TRIED = 'patch-signin-tried';
+  function signInTried() {
+    try {
+      const t = JSON.parse(localStorage.getItem(TRIED));
+      return t && Date.now() - t.at < 600000 ? t.way : null;
+    } catch { return null; }
+  }
+  function markTried(way) {
+    try { way ? localStorage.setItem(TRIED, JSON.stringify({ way, at: Date.now() })) : localStorage.removeItem(TRIED); }
+    catch { /* storage blocked: sign-in still runs */ }
+  }
+
+  let useWay = null;   // 'popup' or 'redirect' once the other one has failed
   function showLoginScreen() {
     document.getElementById('loginScreen').style.display = 'flex';
+    clearTimeout(loginTimer);
+    const tried = signInTried();
+    markTried(null);
+    if (tried) {
+      useWay = tried === 'redirect' ? 'popup' : 'redirect';
+      if (!document.getElementById('loginError').textContent) {
+        showLoginMessage('That sign-in did not finish. The button below now tries a different way in.');
+      }
+    }
+    loginButton(tried ? 'Try again with Google' : 'Continue with Google', false);
   }
 
   function hideLoginScreen() {
+    clearTimeout(loginTimer);
+    markTried(null);
+    useWay = null;
+    showLoginMessage('');
     document.getElementById('loginScreen').style.display = 'none';
   }
 
@@ -2985,33 +3099,47 @@ ${entry.content}
     'auth/internal-error',
   ];
 
+  const AUTH_TEXT = {
+    'auth/user-cancelled':         'Sign-in was cancelled.',
+    'auth/popup-closed-by-user':   'The Google window was closed before sign-in finished.',
+    'auth/cancelled-popup-request':'The Google window was closed before sign-in finished.',
+    'auth/popup-blocked':          'This phone blocked the Google window.',
+    'auth/network-request-failed': 'No connection to Google. Check your internet.',
+  };
   function showAuthError(e) {
     if (!e) return;
-    const el = document.getElementById('loginError');
-    if (el) {
-      el.textContent = (e.code || 'sign-in failed') + '\n' + (e.message || e);
-      el.style.display = 'block';
-    }
+    showLoginMessage((AUTH_TEXT[e.code] || 'Google sign-in did not work.') + ' Try again.\n(' + (e.code || e.message || e) + ')');
+    if (document.getElementById('loginBtn').disabled && !signInTried()) loginButton('Continue with Google', false);
     console.error('[auth]', e);
   }
 
   function signInWithGoogle() {
     const provider = new GoogleAuthProvider();
-    const el = document.getElementById('loginError');
-    if (el) el.style.display = 'none';
-
+    // On the authDomain, and on phones, the full-page redirect comes first. The other way follows if it fails.
+    const first = IS_IOS || IS_STANDALONE || location.hostname === firebaseConfig.authDomain ? 'redirect' : 'popup';
+    const way = useWay || first;
+    showLoginMessage('');
+    loginWait('Opening Google…');
+    if (way === 'popup') clearTimeout(loginTimer);   // the window stays open as long as it is needed
     authReady.then(() => {
-      // Same domain as authDomain → the full-page redirect always completes. Use it
-      // everywhere there; popups hang on Google's "Continue" screen on phones/PWAs.
-      if (IS_IOS || IS_STANDALONE || location.hostname === firebaseConfig.authDomain) {
-        return signInWithRedirect(auth, provider);
-      }
-      return signInWithPopup(auth, provider).catch(e =>
-        POPUP_FAILURES.includes(e.code)
-          ? signInWithRedirect(auth, provider)
-          : Promise.reject(e));
-    }).catch(showAuthError);
+      markTried(way);
+      if (way === 'redirect') return signInWithRedirect(auth, provider);
+      return signInWithPopup(auth, provider).catch(e => {
+        if (!useWay && POPUP_FAILURES.includes(e.code)) { markTried('redirect'); return signInWithRedirect(auth, provider); }
+        throw e;
+      });
+    }).catch(e => {
+      clearTimeout(loginTimer);
+      markTried(null);
+      useWay = way === 'redirect' ? 'popup' : 'redirect';
+      showAuthError(e);
+      loginButton('Try again with Google', false);
+    });
   }
+
+  // Coming back with the phone's Back button can restore this page mid-wait.
+  window.addEventListener('pageshow', e => { if (e.persisted && !auth.currentUser) showLoginScreen(); });
+  loginWait(signInTried() ? 'Signing you in…' : 'Opening Patch…');
 
   function doSignOut() {
     if (unsubSnapshot) { unsubSnapshot(); unsubSnapshot = null; }
@@ -3158,6 +3286,7 @@ ${entry.content}
   function snackRemoveSet(id, i) {
     const s = getSnackLog(todayKey());
     const arr = [...(s.sets[id] || [])];
+    if (!confirm('Remove this set?')) return;
     arr.splice(i, 1);
     s.sets = { ...s.sets, [id]: arr };
     persist();
@@ -3385,16 +3514,23 @@ ${entry.content}
     renderPromptChips();
     placeJournalEditor(true);
     // Crossing the desktop breakpoint: move the entry form and redraw the open view.
-    DESKTOP.addEventListener('change', () => { placeJournalEditor(false); go(activeView()); });
+    DESKTOP.addEventListener('change', () => { if (window.matchMedia('print').matches) return; placeJournalEditor(false); if (activeView() !== 't13') go(activeView()); });
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
   })();
 
+  // If loading was slow, the script above has turned the button into Reload. Take it back.
+  window.patchLoaded = true;
+  if (document.getElementById('loginBtn').onclick?.name === 'reloadPatch') {
+    document.getElementById('loginBtn').onclick = signInWithGoogle;
+    document.getElementById('loginError').textContent = '';
+    document.getElementById('loginError').style.display = '';
+  }
   // Attach functions to window for HTML event handlers
   Object.assign(window, {
-    go, goAddHabit, adjJDI, cycleHabit, setHabit, habitKey, changeMonth, openModal, cycleModalHabit,
+    go, openHelp, closeHelp, goAddHabit, adjJDI, cycleHabit, setHabit, habitKey, changeMonth, openModal, cycleModalHabit,
     calPickHabit, calSelectDay, calTapDay, calSetStatus, calAdjJDI,
     signInWithGoogle, doSignOut,
     adjModalJDI, closeModal, handleOverlayClick, addHabit, removeHabit,

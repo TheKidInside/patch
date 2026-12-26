@@ -35,6 +35,8 @@ export function choices(state, key) {
   for (const t of tacticsFor(state, weekStart(next))) if (!t.done) add(t.t, t.g, t.id);
   return out.slice(0, 5);
 }
+// Did this check write tomorrow's must-do? Tapping a line that was already there does not make it ours to replace. Ask before planNext.
+export const wrote = (state, key, t) => dayItems(state, addDays(key, 1))[0].t.trim() !== t || state.checks[key]?.j === t;
 // Returns a line for the screen when something already planned had to make room, or ''.
 export function planNext(state, key, job, now, spareId) {
   const next = addDays(key, 1), was = dayItems(state, next)[0];

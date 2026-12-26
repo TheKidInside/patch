@@ -1,5 +1,5 @@
-const CACHE = 'habits-v18';
-const ASSETS = ['./index.html', './manifest.json', './icon.svg', './thirteen.js', './thirteen-core.js', './help.js', './sync-merge.js', './thirteen.css', './check.js', './check-core.js', './check.css'];
+const CACHE = 'habits-v19';
+const ASSETS = ['./index.html', './manifest.json', './icon.svg', './thirteen.js', './thirteen-core.js', './help.js', './sync-merge.js', './thirteen.css', './check.js', './check-core.js', './check.css', './week.js', './week-core.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(

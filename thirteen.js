@@ -3,6 +3,7 @@
 import * as T from './thirteen-core.js';
 import { openHelp } from './help.js';
 import { createCheck } from './check.js';
+import { createWeek } from './week.js';
 
 const DESK = window.matchMedia('(min-width: 1024px)');
 let root = null;
@@ -10,7 +11,7 @@ let state = T.emptyState();
 let cloud = null;            // { ref, db, runTransaction, unsub }
 let storeKey = 'thirteen';
 let syncNote = 'Saved on this device only until you are signed in.';
-let tab = 'line';            // PC: line | dial | squares | plan | setup. Phone: line shows Today. Both: check | start | numbers (check.js).
+let tab = 'line';            // PC: line | dial | squares | plan | setup. Phone: line shows Today. Both: check | start | numbers (check.js), week (week.js).
 let selected = null;         // day key; null follows today
 let shownToday = '';
 let shownPhase = '';
@@ -29,6 +30,9 @@ const newId = () => (lastId = Math.max(Date.now(), lastId + 1)).toString(36) + M
 
 // The nightly check draws its own screens; the data, saving and redraws stay here.
 const check = createCheck({ state: () => state, save, render, open: (name) => { tab = name; selected = null; toTop = true; }, tab: () => tab, root: () => root, nudge, newId: () => newId(), drafts, todayKey, esc, fmt });
+// On Sundays the weekly reset takes its place.
+const week = createWeek({ state: () => state, save, open: (name) => { tab = name; selected = null; toTop = true; }, root: () => root, newId: () => newId(), todayKey, evening: check.evening, esc, fmt });
+const checkCard = (first) => (week.on() ? week : check).card(first);
 
 // ── storage ──
 function loadLocal() {
@@ -97,6 +101,7 @@ export function disconnectUser() {
   undo = null;
   entry = null;
   check.forget();
+  week.forget();
   state = T.emptyState();
   storeKey = 'thirteen';
 }
@@ -246,9 +251,9 @@ function phoneHome(p, today) {
   return `<div class="t13 t13-light t13-phone">
     <header class="t13-phone-head"><div><b>${fmt(today, { weekday: 'long', day: 'numeric' })}</b><span>${p.index < 0 ? 'Starts ' + fmt(state.settings.start, { day: 'numeric', month: 'short' }) : p.index >= T.DAYS ? 'Cycle finished' : `Week ${week} of 13`}</span></div>${helpButton}</header>
     ${restartNote(today)}
-    ${check.card(true)}
+    ${checkCard(true)}
     ${dayCard(today, true, true)}
-    ${check.card(false)}
+    ${checkCard(false)}
     ${scoreboard(p, today)}
     ${tacticsBlock(today, today)}
     ${p.goals.length ? `<section class="t13-progress"><div class="t13-between"><b>${p.done} of ${p.target} steps</b><span>${T.paceText(p)}</span></div>${rows}<p class="t13-muted">The last 14 days</p></section>` : ''}
@@ -663,12 +668,12 @@ function deskHome(p, today, sel) {
   if (tab === 'dial') {
     return `<div class="t13 t13-dark t13-dial">${head}${empty}${restartNote(today)}<div class="t13-cols">
       <div class="t13-dialbox">${dialMap(p, today, sel)}<p class="t13-muted">One ring per goal, outside in: ${p.goals.map((g) => `<span style="color:${g.color}">${esc(g.name)}</span>`).join(', ')}</p></div>
-      <div class="t13-side">${check.card(true)}${dayCard(sel)}${check.card(false)}${weekRows(today, sel)}${parkedBlock()}</div></div>${foot}</div>`;
+      <div class="t13-side">${checkCard(true)}${dayCard(sel)}${checkCard(false)}${weekRows(today, sel)}${parkedBlock()}</div></div>${foot}</div>`;
   }
   if (tab === 'squares') {
-    return `<div class="t13 t13-dark t13-squares">${head}${empty}${restartNote(today)}${check.card(true)}${check.card(false)}${squares(p, today, sel)}<div class="t13-three">${dayCard(sel)}${weekRows(today, sel)}<div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
+    return `<div class="t13 t13-dark t13-squares">${head}${empty}${restartNote(today)}${checkCard(true)}${checkCard(false)}${squares(p, today, sel)}<div class="t13-three">${dayCard(sel)}${weekRows(today, sel)}<div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
   }
-  return `<div class="t13 t13-light t13-linev">${head}${empty}${restartNote(today)}${chain(p, today)}${check.card(true)}${check.card(false)}<div class="t13-map">${lineMap(p)}</div>${scoreboard(p, today)}
+  return `<div class="t13 t13-light t13-linev">${head}${empty}${restartNote(today)}${chain(p, today)}${checkCard(true)}${checkCard(false)}<div class="t13-map">${lineMap(p)}</div>${scoreboard(p, today)}
     <div class="t13-three">${dayCard(sel, true)}<div class="t13-col">${tacticsBlock(today, sel)}${weekRows(today, sel)}</div><div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
 }
 
@@ -712,7 +717,7 @@ export function render(fromSync) {
   const phone = () => (tab === 'setup' ? setupView() : tab === 'plan' ? planView(today) : phoneHome(p, today));
   // A redraw rebuilds the inner scrollers, so put them back where they were.
   const SCROLLERS = ['.t13-planmain', '.t13-side2'], was = SCROLLERS.map((q) => root.querySelector(q)?.scrollTop || 0);
-  root.innerHTML = (check.screen(tab) || (DESK.matches ? deskHome(p, today, selected || today) : phone())) + undoBar();
+  root.innerHTML = (check.screen(tab) || week.screen(tab) || (DESK.matches ? deskHome(p, today, selected || today) : phone())) + undoBar();
   for (const [k, v] of Object.entries(drafts)) { const el = root.querySelector(`form [data-k="${k}"]`); if (el) el.value = v; }
   fitText();
   if (toTop) { root.scrollTop = 0; toTop = false; }
@@ -789,7 +794,7 @@ const ACTIONS = {
   unprep: (el) => { entry.prep.splice(+el.dataset.i, 1); },
 };
 
-Object.assign(ACTIONS, check.actions);
+Object.assign(ACTIONS, check.actions, week.actions);
 
 const FORMS = {
   ...check.forms,
@@ -865,7 +870,7 @@ const FORMS = {
 
 // The 13 weeks button in the menu always leads home, never back into Goals and dates.
 export function home() {
-  if (['setup', 'plan', 'check', 'start', 'numbers'].includes(tab)) { tab = 'line'; toTop = true; }
+  if (['setup', 'plan', 'check', 'start', 'numbers', 'week'].includes(tab)) { tab = 'line'; toTop = true; }
   render();
 }
 // Plan has its own place in the menu but shares this view, its data and its redraws.
@@ -886,7 +891,7 @@ export function mount(el) {
     if (t && ACTIONS[t.dataset.act]?.(t) !== false) {
       render();
       // The pressed button may be gone or switched off now: keep the keyboard's place next to it.
-      if (!root.contains(document.activeElement)) (t.dataset.act === 'drive' ? root.querySelector(`[data-k="dr-${t.dataset.id}"]`) : inTactics ? root.querySelector('.t13-tactics h2') : root.querySelector(t.dataset.act === 'ckhome' ? '.t13-checkcard' : '.t13c h1'))?.focus({ preventScroll: true });
+      if (!root.contains(document.activeElement)) (t.dataset.act === 'drive' ? root.querySelector(`[data-k="dr-${t.dataset.id}"]`) : inTactics ? root.querySelector('.t13-tactics h2') : root.querySelector(/^(ck|wk)home$/.test(t.dataset.act) ? '.t13-checkcard' : '.t13c h1'))?.focus({ preventScroll: true });
     }
   });
   root.addEventListener('toggle', (e) => { if (e.target.dataset?.goal) opened.set(e.target.dataset.goal, e.target.open); }, true);
@@ -898,6 +903,7 @@ export function mount(el) {
     }
     if (e.target.form && e.target.dataset.k) drafts[e.target.dataset.k] = e.target.value;
     if (e.target.dataset.check) { check.input(e.target); return; }
+    if (e.target.dataset.week) { week.input(e.target); return; }
     const lv = e.target.closest('[data-input="level"]');
     if (lv) {
       if (/[\r\n]/.test(lv.value)) lv.value = lv.value.replace(/[\r\n]+/g, ' ');

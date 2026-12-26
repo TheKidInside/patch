@@ -179,7 +179,7 @@ test('new duty fields are kept, bad ones dropped, and old records load unchanged
   const c = T.clean({ duties: { a: full, b: bad, c: old } }).duties;
   assert.deepEqual(c, { a: full, b: { title: 'x', date: '2027-01-09', u: 1 }, c: old });
   const before = { v: 1, goals: {}, days: {}, parked: {}, duties: { c: old }, years: {}, tactics: {}, drives: {}, marks: {}, checks: {}, settings: { start: '2027-01-03', awayFrom: '', awayTo: '', u: 1 } };
-  assert.deepEqual(T.clean(before), { ...before, levels: {} });
+  assert.deepEqual(T.clean(before), { ...before, levels: {}, resets: {} });
 });
 
 test('the week table survives checking, merging and a backup round trip', () => {

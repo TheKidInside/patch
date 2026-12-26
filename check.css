@@ -49,6 +49,17 @@
 .t13c-try { background: var(--accent); color: #fff; border-radius: 12px; padding: 20px 18px; }
 .t13 .t13c-try h2 { font-size: 24px; line-height: 1.12; }
 
+/* Sunday's reset */
+.t13c-row.left3 { grid-template-columns: 1fr 1.5fr 1fr; margin-bottom: 4px; }
+.t13 .t13c-row.left3 .t13c-opt { font-size: 15px; }
+.t13c-row.add { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.t13 .t13c .t13c-fact { color: var(--accent); font-weight: 600; }
+#view-t13 .t13-check:not(.dark) .t13c-week i { height: 30px; margin-bottom: 4px; border-color: #c9ccd3; }
+#view-t13 .t13-check:not(.dark) .t13c-week i.no { border-color: #111; }
+#view-t13 .t13-check:not(.dark) .t13c-week i.yes { border-color: #111; background: #111; }
+.t13 .t13c-dates { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.5; }
+.t13c-dates li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
+
 /* The ways in, on the 13 weeks home */
 .t13 .t13-checkcard { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; text-align: left; overflow-wrap: anywhere; }
 .t13 .t13-checkcard span { color: var(--mut); font-size: 14px; text-align: right; }

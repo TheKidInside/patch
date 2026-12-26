@@ -1,12 +1,21 @@
-// The nightly check: five taps in the evening, one button in the morning, the numbers on Sunday.
+// The nightly check: five taps in the evening, one button in the morning, the numbers when asked for.
 // thirteen.js owns the data and the screen; this file is given what it needs and draws three full screens of its own.
 import * as T from './thirteen-core.js';
 import * as C from './check-core.js';
 
-const TIMES = ['08:00', '13:30', '20:30'];
+export const TIMES = ['08:00', '13:30', '20:30'];
 const SMALLER = ['Open it, nothing else', 'Do two minutes, then I can stop', 'Put what I need in front of me'];
 const BARRIERS = ['Charge my phone in another room', 'Block YouTube until I have started', 'Close everything I do not need'];
 const TWO_MINUTES = 120000;
+
+// The pieces every full screen is built from. week.js uses them too.
+export function parts(esc) {
+  const opt = (label, on, act, data = '', cls = '', k = label) => `<button type="button" class="t13c-opt ${cls}" aria-pressed="${on}" data-act="${act}" ${data} data-k="${act}-${k}">${esc(label)}</button>`;
+  const big = (label, act, cls = '') => `<button type="button" class="t13c-big ${cls}" data-act="${act}" data-k="${act}">${label}</button>`;
+  const quiet = (label, act) => `<button type="button" class="t13c-quiet" data-act="${act}" data-k="${act}">${label}</button>`;
+  const page = (cls, body) => `<div class="t13 t13-check ${cls}"><div class="t13c">${body}</div></div>`;
+  return { opt, big, quiet, page };
+}
 
 export function createCheck({ state, save, render, open, tab, root, nudge, newId, drafts, todayKey, esc, fmt }) {
   let a = null;                // tonight's answers while they are being tapped: { day, s, n, t, g, w, own, at, sure, f, fix, touched, step, small, asked, kept }
@@ -27,6 +36,7 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
     // Answers in progress keep their night past 4 am. An untouched screen left open moves on by itself.
     if (a && a.day !== day && !a.touched.size && (a.step === 'ask' || (a.step === 'night' && evening()))) a = null;
     if (a) { refresh(); return; }
+    if (T.dateOf(day).getDay() === 0) return;      // Sunday has its own reset (week.js)
     a = { day, touched: new Set(), step: state().checks[day]?.sure === undefined ? 'ask' : 'night', small: false, asked: false };
     refresh();
     a.auto = a.s !== null && a.n !== null && a.sure === null;
@@ -36,17 +46,15 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
   function store() {
     refresh();
     const now = Date.now();
+    const mine = a.touched.has('job') && C.wrote(state(), a.day, a.t);
     a.kept = C.planNext(state(), a.day, { t: a.t, g: a.g, w: a.w, at: a.at, f: a.f }, now, newId()) || a.kept;
-    C.setCheck(state(), a.day, { s: hasMust() && a.s !== null ? a.s : undefined, n: hasMust() && a.n !== null ? a.n : undefined, sure: a.sure, fix: a.fix || undefined, ...(a.touched.has('job') ? { j: a.t } : {}) }, now);
+    C.setCheck(state(), a.day, { s: hasMust() && a.s !== null ? a.s : undefined, n: hasMust() && a.n !== null ? a.n : undefined, sure: a.sure, fix: a.fix || undefined, ...(mine ? { j: a.t } : {}) }, now);
     a.touched.clear();
     save();
   }
 
   // ── drawing ──
-  const opt = (label, on, act, data = '', cls = '', k = label) => `<button type="button" class="t13c-opt ${cls}" aria-pressed="${on}" data-act="${act}" ${data} data-k="${act}-${k}">${esc(label)}</button>`;
-  const big = (label, act, cls = '') => `<button type="button" class="t13c-big ${cls}" data-act="${act}" data-k="${act}">${label}</button>`;
-  const quiet = (label, act) => `<button type="button" class="t13c-quiet" data-act="${act}" data-k="${act}">${label}</button>`;
-  const page = (cls, body) => `<div class="t13 t13-check ${cls}"><div class="t13c">${body}</div></div>`;
+  const { opt, big, quiet, page } = parts(esc);
   const own = (k, value, label) => `<input type="text" data-check="${k}" data-k="own-${k}" value="${esc(value)}" placeholder="Or in your own words" aria-label="${label}" maxlength="${k === 'job' ? 200 : 120}" autocomplete="off">`;
 
   function questions() {
@@ -107,7 +115,7 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
   // ── what thirteen.js asks for ──
   function screen(name) {
     if (name !== 'check') a = null;
-    if (name === 'check') { begin(); return a.step === 'ask' ? questions() : a.step === 'why' ? question() : night(); }
+    if (name === 'check') { begin(); return !a ? '' : a.step === 'ask' ? questions() : a.step === 'why' ? question() : night(); }
     if (name === 'start' && run) return morning();
     if (name === 'numbers') return numbers();
     return '';
@@ -187,5 +195,5 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
   const forget = () => { a = null; run = null; clearInterval(ticker); };
   // Changes when the card should move or start a new night, so an app left open redraws.
   const phase = () => C.checkDay() + evening();
-  return { screen, phase, card, startRow, actions, forms, input, forget };
+  return { screen, phase, evening, card, startRow, actions, forms, input, forget };
 }

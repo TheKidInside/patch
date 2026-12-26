@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import * as T from '../thirteen-core.js';
 import * as C from '../check-core.js';
 
+test('tapping a must-do that was already there does not make it ours to replace', () => {
+  const s = T.emptyState(), K = '2027-01-21', N = '2027-01-22', pick = (t) => { const mine = C.wrote(s, K, t); C.planNext(s, K, { t, g: '', w: '', at: '08:00' }, 5, 'p1'); C.setCheck(s, K, mine ? { j: t } : {}, 5); };
+  T.setItem(s, N, 0, { t: 'Dentist' }, 1);
+  pick('Dentist'); pick('Sermon');
+  assert.deepEqual(T.dayItems(s, N).map((i) => i.t), ['Sermon', 'Dentist', '']);
+  pick('Bank');
+  assert.deepEqual(T.dayItems(s, N).map((i) => i.t), ['Bank', 'Dentist', '']);
+});
+
 const D = '2027-01-21';
 const withMust = (days) => { const s = T.emptyState(); for (const [k, at] of days) T.setItem(s, k, 0, { t: 'Job ' + k, at }, 1); return s; };
 

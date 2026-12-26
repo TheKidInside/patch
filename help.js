@@ -13,6 +13,7 @@ export const GUIDE = {
       ['Carry over', 'Shows when your last must-do was not finished. One tap brings it to today.'],
       ['At', 'The time you will do the must-do. A time makes it far more likely to happen.'],
       ['Tonight’s check', 'Five taps: did you start, how often you drifted, tomorrow’s must-do, its time, and how sure you are. It asks one more question only when an answer calls for it.'],
+      ['Sunday’s reset', 'Takes the place of the nightly check on Sundays. Look back at last week, decide what happens to unfinished tactics, then set Monday’s must-do. “Tired?” makes it two taps.'],
       ['Start two minutes', 'Starts a timer on your must-do. Pressing it answers tonight’s first question, and “I drifted, back now” counts for the second.'],
       ['What the numbers show', 'At the end of the check. When you start best, over the last two weeks. It says so if there are too few days to tell.'],
       ['Scoreboard', 'One card per goal. The big number is how often you did the weekly action. Tap +1 when you do it, on the day.'],

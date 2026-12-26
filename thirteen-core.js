@@ -4,6 +4,7 @@
 //          years:{'YYYY':{t,u}}, tactics:{id:{w:sunday,t,g,u,gone}}, drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u}},
 //          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,cost:1-100,why,prep:[{t,n}],ex:{original:''|movedTo}}},
 //          checks:{'YYYY-MM-DD':{s,n,sure,fix,j,u}} (the nightly check, see check-core.js),
+//          resets:{sunday:{glad,v,her,sure,fix,ex,q,u}} (Sunday's reset, see week-core.js),
 //          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}}, settings:{start,awayFrom,awayTo,u} }
 // Every record carries `u` (when it last changed). Two copies merge record by record, newest wins,
 // so a tab that has been open for a week cannot wipe what another device saved since.
@@ -15,7 +16,7 @@ export const MAX_GOALS = 4;
 export const GOAL_COLORS = ['#58A6FF', '#F2B134', '#BC8CFF', '#FF8FAB'];
 
 export function emptyState() {
-  return { v: 1, goals: {}, days: {}, parked: {}, duties: {}, years: {}, tactics: {}, drives: {}, marks: {}, checks: {}, levels: {}, settings: { start: DEFAULT_START, awayFrom: '', awayTo: '', u: 0 } };
+  return { v: 1, goals: {}, days: {}, parked: {}, duties: {}, years: {}, tactics: {}, drives: {}, marks: {}, checks: {}, resets: {}, levels: {}, settings: { start: DEFAULT_START, awayFrom: '', awayTo: '', u: 0 } };
 }
 
 // ── dates (local calendar days, never UTC) ──
@@ -445,6 +446,12 @@ export function clean(raw) {
       const whole = (k, max) => (Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= max ? { [k]: c[k] } : {});
       return { ...(typeof c.s === 'boolean' ? { s: c.s } : {}), ...whole('n', 3), ...whole('sure', 10), ...words('fix', c.fix, 120), ...words('j', c.j, 200), u: num(c.u) };
     }),
+    resets: cleanMap(s.resets, (k) => isDate(k) && weekStart(k) === k, (r) => {
+      const v = isObj(r.v) ? Object.entries(r.v).filter(([id, how]) => isId(id) && ['a', 'b', 'c'].includes(how)).slice(0, 40) : [];
+      const ex = Array.isArray(r.ex) ? [...new Set(r.ex.filter((n) => Number.isInteger(n) && n >= 0 && n <= 3))].sort() : [];
+      return { ...words('glad', r.glad, 200), ...(v.length ? { v: Object.fromEntries(v) } : {}), ...(typeof r.her === 'boolean' ? { her: r.her } : {}),
+        ...(Number.isInteger(r.sure) && r.sure >= 0 && r.sure <= 10 ? { sure: r.sure } : {}), ...words('fix', r.fix, 120), ...(ex.length ? { ex } : {}), ...(r.q === true ? { q: true } : {}), u: num(r.u) };
+    }),
     levels: cleanMap(s.levels, isId, (x) => (isDate(x.w) && Object.hasOwn(LEVEL_ROWS, x.r) && [1, 2, 3].includes(x.l) && text(x.t, 120).trim()
       ? { w: weekStart(x.w), r: x.r, l: x.l, t: text(x.t, 120), ...(x.o && Object.hasOwn(OWNERS, x.o) ? { o: x.o } : {}), u: num(x.u), ...flag(x) } : null)),
     settings: {
@@ -490,6 +497,7 @@ export function merge(a, b) {
     drives: mergeMap(x.drives, y.drives),
     marks: mergeMap(x.marks, y.marks),
     checks: mergeMap(x.checks, y.checks),
+    resets: mergeMap(x.resets, y.resets),
     levels: mergeMap(x.levels, y.levels),
     settings: y.settings.u > x.settings.u ? y.settings : x.settings,
   };

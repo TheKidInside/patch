@@ -277,3 +277,14 @@ A dashboard, not a passenger: a few taps every night, and a question only when a
 - **The night ends at 4 am:** `checkDay()` gives the day before until then.
 - **The timer** stores its end time, so a locked phone or a redraw does not stretch the two minutes. Pressing Start records "started".
 - **The numbers** name a pattern only with three or more days on both sides and a gap of 40 points.
+
+### Sunday's reset (27 December 2026)
+
+The nightly check is the daily glance at the dashboard; this is the weekly stop at the petrol station. On Sundays (until 4 am on Monday) it takes the nightly check's place.
+
+- **Files:** `week-core.js` holds the rules (tested in `tests/week-core.test.mjs`), `week.js` draws the screens. It borrows its buttons and pages from `parts()` in `check.js`.
+- **Data:** `resets['<that Sunday>'] = { glad, v, her, sure, fix, ex, q, u }`. `v` says per unfinished tactic: `a` keep, `b` only the first step, `c` drop. `q` marks the two-tap version.
+- **What it changes:** a kept tactic moves to this week, a dropped one is flagged as gone, a missing date becomes a duty, and Monday's must-do goes through `planNext()`. It all happens on Done, so closing half way changes nothing.
+- **Changing answers:** decided tactics stay in the list through `v`, so Drop can go back to Keep.
+- **Nothing gets stranded:** leftovers go back to the last full reset, four weeks at most. The two-tap version moves only the job you picked.
+- **How sure** is also written to Sunday's `checks` record, so the numbers screen counts Monday like any other day.

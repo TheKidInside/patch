@@ -36,7 +36,7 @@ const edge = (args) => new Promise((resolve, reject) => execFile(EDGE,
 
 let failed = 0;
 const runs = [['desk', '1360,1000'], ['phone', '500,900']];
-const shots = [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['plan', '1500,1500'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900'], ['table', '1360,1100'], ['phoneplan', '500,1900'], ['phonetable', '500,2400'], ['blankplan', '1500,1500'], ['blanktable', '1360,1100'], ['editplan', '1360,1500']];
+const shots = [['line', '1360,1000'], ['dial', '1360,1000'], ['squares', '1360,1000'], ['plan', '1360,768'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900'], ['table', '1360,1100'], ['phoneplan', '500,1900'], ['phonetable', '500,2400'], ['blankplan', '1500,1500'], ['blanktable', '1360,1100'], ['editplan', '1360,1500']];
 const jobs = runs.map(([name, size]) => async () => {
   const dom = await edge([`--window-size=${size}`, '--dump-dom', `${base}?run=${name}`]);
   const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);

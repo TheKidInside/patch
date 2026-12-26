@@ -138,7 +138,18 @@ async function run(mode) {
     check('next week shows', /Week 4,/.test(text()), text().slice(0, 300));
     press('[data-act="today"]');
 
-    press('[data-tab="plan"]');
+    window.go('plan');
+    check('Plan has its own place in the menu', document.getElementById('nav-plan').getAttribute('aria-current') === 'page' && !document.getElementById('nav-t13').hasAttribute('aria-current') && !$('.t13-tabs'));
+    const panel = () => $('.t13-side2').getBoundingClientRect(), addBtn = () => $('.t13-planform [type="submit"]').getBoundingClientRect();
+    const inView = () => addBtn().top >= 0 && addBtn().bottom <= innerHeight;
+    $('.t13-planmain').scrollTop = 300;
+    const left = $('.t13-planmain').scrollTop, box0 = JSON.stringify(panel()), seen = inView();
+    for (let i = 0; i < 8; i++) press('[data-act="addprep"]');
+    check('adding preparation never moves the page or hides Add', left > 0 && seen && inView() && $('.t13-planmain').scrollTop === left && JSON.stringify(panel()) === box0 && view().scrollTop === 0, `${left} ${$('.t13-planmain').scrollTop} ${seen} ${inView()} ${view().scrollTop}`);
+    check('the new line is in sight', document.activeElement.name === 'pt7' && document.activeElement.getBoundingClientRect().bottom <= addBtn().top);
+    press('[data-act="planclear"]');
+    check('the rhythm is explained', /Start.*Build.*Push This week.*Reset/.test($('.t13-rhythm').textContent.replace(/\s+/g, ' ')));
+    press('[data-act="rhythm"]'); check('and can be hidden', !$('.t13-rhythm')); press('[data-act="rhythm"]');
     check('plan draws 7 days by 13 weeks', view().querySelectorAll('.pd').length === 91 && view().querySelectorAll('.pw').length === 13);
     const set = (name, value) => type($(`.t13-planform [name="${name}"]`), value);
     press('.pd[data-day="2027-02-14"]');
@@ -148,6 +159,11 @@ async function run(mode) {
     set('pt0', 'Outline'); set('pn0', '7');
     $('.t13-planform').requestSubmit(); await settle();
     check('preparation lands a week before', /Outline/.test($('.pd[data-day="2027-02-07"]').textContent) && !$('.pd b b'));
+    for (let i = 0; i < 10; i++) press('[data-act="addprep"]');
+    $('.t13-side2').scrollTop = 200;
+    const down = $('.t13-side2').scrollTop; press('.pe.event[data-act="planopen"]');
+    check('another entry opens from its top', down > 0 && $('.t13-side2').scrollTop === 0 && /Change this/.test($('.t13-planform').textContent), String(down));
+    press('[data-act="planclear"]');
     set('title', 'DGroup'); set('date', '2027-01-08'); choose($('.t13-planform [name="kind"]'), 'commitment');
     $('.t13-planform [name="repeat"]').value = 'week'; $('.t13-planform [name="repeat"]').dispatchEvent(new Event('input', { bubbles: true }));
     $('.t13-planform').requestSubmit(); await settle();
@@ -160,7 +176,8 @@ async function run(mode) {
     press('[data-act="planclear"]');
     press('[data-act="traymove"][data-n="1"]');
     check('the next 13 weeks follow on', !!$('.pd[data-day="2027-04-04"]') && !$('.pd[data-day="2027-04-03"]'));
-    press('[data-act="traymove"][data-n="-1"]'); press('[data-tab="line"]');
+    press('[data-act="traymove"][data-n="-1"]'); window.go('t13');
+    check('13 weeks leads home from Plan', !!$('.t13-map') && !$('.t13-planform'));
   }
 
   // another device saves something newer: both survive
@@ -246,7 +263,7 @@ async function run(mode) {
 // The worksheet, driven the way a first-time user would: type, pick, press.
 async function worksheet(mode) {
   window.print = () => {};
-  const open = () => press(mode === 'desk' ? '[data-act="tab"][data-tab="plan"]' : '.t13-phone [data-tab="plan"]');
+  const open = () => (mode === 'desk' ? window.go('plan') : press('.t13-phone [data-act="goplan"]'));
   if (mode === 'desk') press('[data-act="tab"][data-tab="line"]');
   open();
   const form = () => $('.t13-planform');
@@ -333,7 +350,7 @@ async function worksheet(mode) {
     }
   }
   press('[data-mode="dates"]');
-  press(mode === 'desk' ? '[data-act="tab"][data-tab="line"]' : '.t13-planbar [data-tab="line"]');
+  window.go('t13');
 }
 
 async function shot(name) {
@@ -368,7 +385,7 @@ async function shot(name) {
   if (paper || name === 'plan') {
     window.print = () => {};
     press('[data-act="tab"][data-tab="line"]');
-    press(name.startsWith('phone') ? '.t13-phone [data-tab="plan"]' : '[data-act="tab"][data-tab="plan"]');
+    window.go('plan');
     if (/table/.test(name)) press('[data-mode="table"]');
     if (name === 'editplan') { press('[data-act="planopen"][data-id="s5"][data-day="2027-01-06"]'); press('[data-act="skip"]'); await settle(); press('[data-act="planopen"][data-id="s5"][data-day="2027-01-11"]'); }
     if (/blank/.test(name)) press('[data-act="printblank"]');

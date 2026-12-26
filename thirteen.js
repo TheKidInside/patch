@@ -245,7 +245,7 @@ function phoneHome(p, today) {
     ${tacticsBlock(today, today)}
     ${p.goals.length ? `<section class="t13-progress"><div class="t13-between"><b>${p.done} of ${p.target} steps</b><span>${T.paceText(p)}</span></div>${rows}<p class="t13-muted">The last 14 days</p></section>` : ''}
     ${comingUp(today, true)}
-    <button type="button" class="t13-btn outline" data-act="tab" data-tab="plan">Plan: dates and week table</button>
+    <button type="button" class="t13-btn outline" data-act="goplan">Plan: dates and week table</button>
     <button type="button" class="t13-btn outline" data-act="tab" data-tab="setup">Goals and dates</button>
     ${parkedBlock(true)}
     <p class="t13-sync">${esc(syncNote)}</p>
@@ -390,7 +390,7 @@ function setupView() {
       <button type="submit">Save dates</button>${hintFor('dates')}
     </form>
     <h2>Duties</h2>
-    <p class="t13-muted">Draft report (5th working day) and final report (9th) are added for you. Public holidays after 1 January are not allowed for. For repeats and preparation, use the Plan tab on the PC.</p>
+    <p class="t13-muted">Draft report (5th working day) and final report (9th) are added for you. Public holidays after 1 January are not allowed for. For repeats and preparation, use Plan in the menu.</p>
     <form data-form="duty" class="t13-goalform">
       <label class="wide">Duty<input type="text" name="title" data-k="dt" placeholder="Preaching" maxlength="60" required></label>
       <label>Date<input type="date" name="date" data-k="dd" required></label>
@@ -410,6 +410,7 @@ let planMode = 'dates';      // dates | table
 let areaFilter = '';         // '' is every area, 'none' is entries with no area
 let tableWeek = null;        // Sunday of the week table; null follows today
 let blankPaper = false;      // the next print is an empty sheet to fill in by pen
+let panelTop = false;        // another entry was opened: show its form from the top
 let undo = null;             // { map, id, prev, text }: the last removal, skip or move
 
 function readEntry(form) {
@@ -517,16 +518,17 @@ function planForm(today) {
   return `<form data-form="plan" class="t13-planform"><h2>${x.id ? 'Change this' : 'Add to the plan'}</h2>
     ${nothing && !x.id ? '<p class="t13-muted">Nothing added yet. Start with fixed dates: deadlines, events, time away.</p>' : ''}
     <label>What is it?<input type="text" name="title" value="${esc(x.title)}" maxlength="60" required autocomplete="off"></label>
-    <div class="two"><label>Area<select name="area">${options(areas, x.area)}</select></label><label>Type<select name="kind">${options(T.KINDS, x.kind)}</select></label></div>
-    <div class="two"><label>Date (first one, if it repeats)<input type="date" name="date" value="${x.date}" required></label><label>Time, optional<input type="time" name="time" value="${x.time}"></label></div>
+    <div class="two"><label>Date<input type="date" name="date" value="${x.date}" required></label><label>Time, optional<input type="time" name="time" value="${x.time}"></label></div>
+    <div class="two"><label>Type<select name="kind">${options(T.KINDS, x.kind)}</select></label><label>Area<select name="area">${options(areas, x.area)}</select></label></div>
     <label>How often?<select name="repeat">${options(T.REPEATS, x.repeat)}</select></label>
     <fieldset class="days"><legend>On which days? None ticked means the same day as the date.</legend>${T.WEEKDAYS.map((n, i) => `<label><input type="checkbox" name="on" value="${i}"${x.on?.includes(i) ? ' checked' : ''}>${n}</label>`).join('')}</fieldset>
-    <div class="two"><label>Repeat until, optional<input type="date" name="until" value="${x.until}"></label><label>Last day, if it runs longer<input type="date" name="end" value="${x.end}"></label></div>
+    <label class="until">Repeat until, optional<input type="date" name="until" value="${x.until}"></label>
+    <label>Last day, only if it runs over several days<input type="date" name="end" value="${x.end}"></label>
     <h3>Preparation</h3>${x.prep.map((p, i) => `<div class="prow"><input type="text" name="pt${i}" value="${esc(p.t)}" maxlength="60" aria-label="Preparation ${i + 1}"><input type="number" name="pn${i}" value="${p.n}" min="0" max="${T.MAX_LEAD}" aria-label="Days before"><span>days before</span><button type="button" data-act="unprep" data-i="${i}" aria-label="Remove preparation ${i + 1}">×</button></div>`).join('')}
     <button type="button" data-act="addprep" data-k="addprep"${x.prep.length > 11 ? ' disabled' : ''}>Add preparation</button>
     ${late ? `<p class="t13-warn">${late === 1 ? 'One preparation date has' : late + ' preparation dates have'} already passed.</p>` : ''}
-    <div class="pbtns"><button type="submit">${x.id ? 'Save' : 'Add'}</button><button type="button" data-act="planclear">${x.id ? 'Cancel' : 'Clear'}</button>${x.id ? `<button type="button" data-act="dropduty" data-id="${esc(x.id)}">Remove</button>` : ''}</div>${hintFor('plan')}
-    ${x.id ? oneRound(x) : ''}</form>`;
+    ${x.id ? oneRound(x) : ''}
+    <div class="pfoot">${hintFor('plan')}<div class="pbtns"><button type="submit">${x.id ? 'Save' : 'Add'}</button><button type="button" data-act="planclear">${x.id ? 'Cancel' : 'Clear'}</button>${x.id ? `<button type="button" data-act="dropduty" data-id="${esc(x.id)}">Remove</button>` : ''}</div></div></form>`;
 }
 
 // ── the week table ──
@@ -565,27 +567,40 @@ function tableSheet() {
     <div class="lv">${cells}</div></section>`;
 }
 
+// What Start, Build, Push and Reset are for, where they are used.
+const RHYTHM = { Start: 'Month-end first. Keep goals ticking over.', Build: 'Get back into your goals.', Push: 'Your big week. Mostly your main goal.', Reset: 'Finish loose ends, check in, rest.' };
+const RHYTHM_KEY = 'bakers-rhythm-hidden';
+const rhythmHidden = () => { try { return localStorage.getItem(RHYTHM_KEY) === '1'; } catch { return false; } };
+function rhythm(today) {
+  if (rhythmHidden()) return '<button type="button" class="t13-link t13-noprint" data-act="rhythm" data-k="rhythm">What do Start, Build, Push and Reset mean?</button>';
+  const now = T.weekInfo(state, today)?.name;
+  return `<section class="t13-rhythm t13-noprint"><div class="t13-between"><h2>Every four weeks have the same rhythm</h2><button type="button" class="t13-link" data-act="rhythm" data-k="rhythm">Hide</button></div>
+    <div class="cols">${T.WEEK_TYPES.map((w) => `<div${w.name === now ? ' class="now"' : ''}><span class="bars" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i${i <= w.aim ? ' class="on"' : ''}></i>`).join('')}</span>
+      <h3>${w.name}${w.name === now ? ' <em>This week</em>' : ''}</h3><p><b>${w.aim} goal ${w.aim === 1 ? 'step' : 'steps'}.</b> ${RHYTHM[w.name]}</p></div>`).join('')}</div>
+    <p><b>How to use it:</b> put your hardest goal work in Push weeks and keep Start weeks clear for month-end. If a Push week says BUSY, push in the Build week before it instead. Week 13 is for review.</p></section>`;
+}
+
 function planView(today) {
   entry ||= blankEntry('');
   const tab2 = (mode, label) => `<button type="button" data-act="planmode" data-mode="${mode}" data-k="pm-${mode}" aria-pressed="${planMode === mode}">${label}</button>`;
-  const bar = `<div class="t13-planbar t13-noprint">${DESK.matches ? '' : '<button type="button" data-act="tab" data-tab="line" data-k="pback">Back</button>'}
-    <span class="seg">${tab2('dates', 'Dates')}${tab2('table', 'Week table')}</span>
-    <span class="seg"><button type="button" data-act="print" data-k="pprint">Print</button><button type="button" data-act="printblank" data-k="pblank">Print blank</button></span></div>`;
+  const bar = `<div class="t13-planbar t13-noprint"><span class="seg">${tab2('dates', 'Dates')}${tab2('table', 'Week table')}</span>
+    <span class="seg"><button type="button" data-act="print" data-k="pprint">Print</button><button type="button" data-act="printblank" data-k="pblank">Print blank</button>${helpButton}</span></div>`;
   const sync = `<p class="t13-sync">${esc(syncNote)}</p>`;
   if (planMode === 'table') return `<div class="t13 t13-light t13-tablev">${bar}${tableSheet()}${sync}</div>`;
   const chip = (key, label, style = '') => `<button type="button" data-act="area" data-area="${key}" data-k="area-${key || 'all'}" aria-pressed="${areaFilter === key}"${style}>${label}</button>`;
   const chips = `<div class="t13-chips t13-noprint" role="group" aria-label="Show one area">${chip('', 'All')}${Object.entries(T.AREAS).map(([k, a]) => chip(k, `<b>${a.tag}</b> ${a.name}`, ` style="--area:${a.color}"`)).join('')}${chip('none', 'No area')}</div>`;
-  return `<div class="t13 t13-light t13-planv">${bar}${chips}<p class="t13-muted t13-noprint">${DESK.matches ? 'Click a day to set the date, or an entry to change it.' : 'Tap an entry to change it.'} Put fixed dates in first, then the preparation for each.</p>
-    <div class="t13-plancols">${planSheet(today)}<div class="t13-side2 t13-noprint">${planForm(today)}${dayList()}</div>${planList(today)}</div>${sync}</div>`;
+  return `<div class="t13 t13-light t13-planv"><div class="t13-planmain">${bar}${rhythm(today)}${chips}<p class="t13-muted t13-noprint">${DESK.matches ? 'Click a day to set the date, or an entry to change it.' : 'Tap an entry to change it.'} Put fixed dates in first, then the preparation for each.</p>
+    ${planSheet(today)}${planList(today)}${sync}</div><aside class="t13-side2 t13-noprint" aria-label="Add or change">${planForm(today)}${dayList()}</aside></div>`;
 }
 
 
 // ── PC shell ──
 function deskHome(p, today, sel) {
-  const nav = `<nav class="t13-tabs" aria-label="13-week views">${[['line', 'Line'], ['dial', 'Dial'], ['squares', 'Squares'], ['plan', 'Plan'], ['setup', 'Goals']].map(([k, label]) =>
+  if (tab === 'plan') return planView(today);
+  const nav = `<nav class="t13-tabs" aria-label="13-week views">${[['line', 'Line'], ['dial', 'Dial'], ['squares', 'Squares'], ['setup', 'Goals']].map(([k, label]) =>
     `<button type="button" data-act="tab" data-tab="${k}" data-k="tab-${k}"${k === tab ? ' aria-current="page"' : ''}>${label}</button>`).join('')}${tab === 'squares' ? '<button type="button" data-act="print">Print</button>' : ''}${helpButton}</nav>`;
   if (tab === 'setup') return nav + setupView();
-  if (tab === 'plan') return nav + planView(today);
+
   const empty = p.goals.length ? '' : '<p class="t13-restart"><b>No goals yet.</b> <button type="button" class="t13-btn" data-act="tab" data-tab="setup">Add your goals</button></p>';
   const head = `<header class="t13-head"><h2>13 weeks to ${fmt(T.addDays(state.settings.start, T.DAYS - 1), { day: 'numeric', month: 'long' })}</h2>
     <p>${p.done} of ${p.target} steps done. ${T.paceText(p)}.</p>${nav}</header>`;
@@ -639,16 +654,22 @@ export function render(fromSync) {
   shownToday = today;
   const p = T.progress(state, today);
   const phone = () => (tab === 'setup' ? setupView() : tab === 'plan' ? planView(today) : phoneHome(p, today));
+  // A redraw rebuilds the inner scrollers, so put them back where they were.
+  const SCROLLERS = ['.t13-planmain', '.t13-side2'], was = SCROLLERS.map((q) => root.querySelector(q)?.scrollTop || 0);
   root.innerHTML = (DESK.matches ? deskHome(p, today, selected || today) : phone()) + undoBar();
   for (const [k, v] of Object.entries(drafts)) { const el = root.querySelector(`form [data-k="${k}"]`); if (el) el.value = v; }
   fitText();
   if (toTop) { root.scrollTop = 0; toTop = false; }
+  else SCROLLERS.forEach((q, i) => { const el = root.querySelector(q); if (el && was[i] && !(panelTop && q === '.t13-side2')) el.scrollTop = was[i]; });
+  panelTop = false;
   if (focus) root.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
 }
 
 const ACTIONS = {
   tab: (el) => { tab = el.dataset.tab; blankPaper = false; if (tab === 'setup') selected = null; toTop = true; },
-  help: () => { openHelp('t13'); return false; },
+  help: () => { openHelp(tab === 'plan' ? 'plan' : 't13'); return false; },
+  goplan: () => { window.go('plan'); return false; },
+  rhythm: () => { try { localStorage.setItem(RHYTHM_KEY, rhythmHidden() ? '0' : '1'); } catch { /* it just shows again next time */ } },
   today: () => { selected = null; },
   pick: (el) => { selected = el.dataset.day; },
   week: (el) => { selected = T.addDays(selected || todayKey(), +el.dataset.n); },
@@ -700,10 +721,10 @@ const ACTIONS = {
   },
   dropduty: (el) => { remove('duties', el.dataset.id); if (entry?.id === el.dataset.id) entry = null; },
   planday: (el) => { if (entry.id) entry = blankEntry(el.dataset.day); else entry.date = el.dataset.day; },
-  planopen: (el) => { const d = state.duties[el.dataset.id]; if (d) entry = { ...blankEntry(d.date), ...structuredClone(d), id: el.dataset.id, occ: el.dataset.day || '' }; },
+  planopen: (el) => { panelTop = true; const d = state.duties[el.dataset.id]; if (d) entry = { ...blankEntry(d.date), ...structuredClone(d), id: el.dataset.id, occ: el.dataset.day || '' }; },
   planclear: () => { entry = null; },
   traymove: (el) => { trayN = Math.min(8, Math.max(-8, trayN + +el.dataset.n)); },
-  addprep: () => { entry.prep.push({ t: '', n: 7 }); render(); root.querySelector(`[name=pt${entry.prep.length - 1}]`)?.focus(); return false; },
+  addprep: () => { entry.prep.push({ t: '', n: 7 }); render(); const line = root.querySelector(`[name=pt${entry.prep.length - 1}]`); line?.focus({ preventScroll: true }); line?.scrollIntoView({ block: 'nearest' }); return false; },
   unprep: (el) => { entry.prep.splice(+el.dataset.i, 1); },
 };
 
@@ -780,7 +801,12 @@ const FORMS = {
 
 // The 13 weeks button in the menu always leads home, never back into Goals and dates.
 export function home() {
-  if (tab === 'setup' || (tab === 'plan' && !DESK.matches)) { tab = 'line'; toTop = true; }
+  if (tab === 'setup' || tab === 'plan') { tab = 'line'; toTop = true; }
+  render();
+}
+// Plan has its own place in the menu but shares this view, its data and its redraws.
+export function openPlan() {
+  if (tab !== 'plan') { tab = 'plan'; blankPaper = false; toTop = true; }
   render();
 }
 

@@ -29,17 +29,18 @@ try {
   await page.setViewport({ width: 1360, height: 640 });
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await new Promise((r) => setTimeout(r, 900));
+  const scroller = (t) => (t === 'plan' ? '.t13-planmain' : '#view-t13');
   for (const [tab, target] of [['line', '.t13-map'], ['dial', '.t13-dialbox svg'], ['squares', '.t13-graph'], ['plan', '.pg']]) {
-    await page.evaluate((t) => { document.querySelector(`#view-t13 [data-act="tab"][data-tab="${t}"]`).click(); document.getElementById('view-t13').scrollTop = 0; }, tab);
-    const at = await page.evaluate((sel) => {
-      const v = document.getElementById('view-t13'), el = v.querySelector(sel), r = el.getBoundingClientRect();
+    await page.evaluate((t) => { if (t === 'plan') window.go('plan'); else document.querySelector(`#view-t13 [data-act="tab"][data-tab="${t}"]`).click(); document.getElementById('view-t13').scrollTop = 0; }, tab);
+    const at = await page.evaluate((sel, box) => {
+      const v = document.querySelector(box), el = v.querySelector(sel), r = el.getBoundingClientRect();
       const x = r.x + r.width / 2, y = Math.min(r.y + r.height / 2, innerHeight - 20);
       return { x, y, over: el.contains(document.elementFromPoint(x, y)), room: v.scrollHeight - v.clientHeight };
-    }, target);
+    }, target, scroller(tab));
     await page.mouse.move(at.x, at.y);
     await page.mouse.wheel({ deltaY: 200 });
     await new Promise((r) => setTimeout(r, 500));
-    const top = await page.evaluate(() => document.getElementById('view-t13').scrollTop);
+    const top = await page.evaluate((box) => document.querySelector(box).scrollTop, scroller(tab));
     const ok = at.over && at.room > 0 && top > 0;
     if (!ok) failed++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} wheel over ${tab} moves the page (moved ${top}, room ${at.room}, pointer on it ${at.over})`);

@@ -249,3 +249,11 @@ Think of the login screen as a receptionist. While Google is still confirming yo
 ## The guide
 
 `help.js` holds the text behind every ? button. Change a control, change its line there.
+
+## Plan has its own page
+
+Think of two doors into one room. The 13 weeks and Plan buttons both open `#view-t13`; `go('plan')` calls `Thirteen.openPlan()` and `go('t13')` calls `home()`. They share one record, so nothing is saved twice. On the PC the grid and the form scroll separately, and `render()` puts both scroll positions back after a redraw.
+
+## Who may read what
+
+`firestore.rules` is the source for the Firestore rules. Publish with `firebase deploy --only firestore:rules`. Each signed-in person can reach only their own `users/{uid}` record and the 13-week record under it. The `inviteCodes` and `sharedBabies` blocks are leftovers from the baby app and are open to any signed-in person; Patch does not use them.

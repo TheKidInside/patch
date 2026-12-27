@@ -106,7 +106,7 @@ export function disconnectUser() {
   cloud?.unsub?.();
   cloud = null;
   undo = null;
-  entry = null;
+  some = null; panelOpen = false; back = ''; areasOff.clear(); entry = null;
   check.forget();
   week.forget();
   state = T.emptyState();
@@ -426,7 +426,11 @@ const FIT = 4;               // entries that fit in one printed square
 const blankEntry = (date) => ({ id: '', title: '', kind: 'event', area: '', date, time: '', end: '', repeat: '', on: [], until: '', cost: '', why: '', prep: [], occ: '', moveto: '' });
 let entry = null;            // what is in the form, kept here so a redraw never loses it
 let trayN = 0;               // 0 is this cycle, 1 the 13 weeks after it
-let planMode = 'dates';      // dates | year | table
+let planMode = 'dates';      // dates | year (the linear year) | energy | table
+let panelOpen = false;       // linear year: the form floats over the page, only when asked for
+let some = null;             // { id, m, t, area }: the Sometime line being written, instead of the date form
+let back = '';               // data-k of what opened the form, so closing it gives the keyboard its place back
+const areasOff = new Set();  // linear year: areas switched off, 'none' is entries with no area
 let yearN = 0;               // 0 is the year this cycle is in
 let areaFilter = '';         // '' is every area, 'none' is entries with no area
 let tableWeek = null;        // Sunday of the week table; null follows today
@@ -517,7 +521,7 @@ function planList(today) {
 // What is on the day that was clicked, including anything too crowded to show in its square.
 function dayList() {
   if (!entry.date || entry.id) return '';
-  const list = T.duties(state, entry.date, entry.date).filter(shown);
+  const list = T.duties(state, entry.date, entry.date).filter((d) => planMode === 'year' || shown(d));   // the year has its own area switches
   return list.length ? `<div class="t13-onday"><h3>On ${dayName(entry.date)}</h3>${list.map((d) => planEntry(d, 'pl')).join('')}</div>` : '';
 }
 
@@ -531,7 +535,76 @@ function oneRound(x) {
   return `<div class="occ">${one}${list}<p class="t13-muted">The fields above change every one.</p></div>`;
 }
 
-// The year on one page. Columns are weekdays, rows are weeks, so a weekly commitment runs down its whole
+// ── the linear year ──
+// Look: Nick Milo's Linear Calendar, at Kevin's request. A row per month, a column per day. Shape and colour
+// both say the area, so black-and-white paper loses nothing.
+const MARKS = {
+  faith: ['#5b2e91', '#bc8cff', 'M6 1 11.5 11H.5Z'], family: ['#d81e5b', '#ff9f45', 'M1 1h10v10H1Z'],
+  health: ['#1b8f4d', '#5fe0c0', 'M6 11 1.2 6.1A2.9 2.9 0 0 1 6 2.8a2.9 2.9 0 0 1 4.8 3.3Z'], work: ['#4b2e91', '#25a9e0', 'M6 .8a5.2 5.2 0 1 1 0 10.4A5.2 5.2 0 0 1 6 .8Z'],
+  build: ['#b45309', '#ffcf34', 'M6 .2 11.8 6 6 11.8.2 6Z'], none: ['#6b7280', '#aab0bb', 'M1 4h10v4H1Z'],
+};
+const markOf = (area) => (MARKS[area] ? area : 'none');
+const markSvg = (area) => `<svg class="mk" viewBox="0 0 12 12" aria-hidden="true"><path d="${MARKS[markOf(area)][2]}" fill="url(#mk-${markOf(area)})"/></svg>`;
+const markDefs = () => `<svg class="mkdefs" aria-hidden="true"><defs>${Object.entries(MARKS).map(([k, [a, b]]) => `<linearGradient id="mk-${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`).join('')}</defs></svg>`;
+const lineStyle = (area) => `--g1:${MARKS[markOf(area)][0]};--g2:${MARKS[markOf(area)][1]}`;
+const ROUTINE_KEY = 'thirteen-routine';
+const BYDAY_KEY = 'thirteen-byday';
+// Day names unless this device was switched to dates: Baker's weeks run Sunday to Saturday.
+const byName = () => { try { return localStorage.getItem(BYDAY_KEY) !== '0'; } catch { return true; } };
+const showRoutine = () => { try { return localStorage.getItem(ROUTINE_KEY) === '1'; } catch { return false; } };
+
+function linearSeg(x, shift, m) {
+  const when = x.day === x.end ? dayName(x.day) : `${dayName(x.day)} to ${dayName(x.end)}`, tip = esc(`${x.title}, ${when}${T.AREAS[x.area] ? ', ' + T.AREAS[x.area].name : ''}`);
+  const label = x.name ? `<span class="nm">${esc(x.title)}</span>` : '', run = x.day !== x.end;
+  const bar = run ? `${x.head ? markSvg(x.area) : '<i class="stub"></i>'}${x.name === 'in' ? label : ''}<i class="ln"></i>${x.tail ? markSvg(x.area) : ''}${x.name === 'in' ? '' : label}` : markSvg(x.area) + label;
+  return `<button type="button" class="ls ${run ? 'run' : 'one'} n-${x.name || 'off'}${x.head ? ' head' : ' cont'}${x.tail ? ' tail' : ''}${x.room === undefined ? '' : ' cut'}" style="grid-column:${x.a + shift + 1}/${x.b + shift + 2};grid-row:${x.lane + 2};--n:${x.b - x.a + 1};${x.room === undefined ? '' : `--room:${x.room};`}${lineStyle(x.area)}" data-k="ls-${esc(x.id)}-${x.orig}-${m}" data-act="planopen" data-id="${esc(x.id)}" data-day="${x.orig}" title="${tip}" aria-label="${tip}">${bar}</button>`;
+}
+function linearSheet(today) {
+  const year = +T.cycleYear(state) + yearN, routine = showRoutine() && !blankPaper;
+  const months = T.linearYear(blankPaper ? T.emptyState() : state, year, [...areasOff], byName()), cols = T.yearCols(byName());
+  // Paper: one A4 page however full the year is. Heights in mm, and everything shrinks together when they add up to more.
+  const tall = months.reduce((sum, mo) => sum + Math.max(4.4 + (routine ? 2.6 : 0) + 3.4 * Math.max(1, mo.lanes) + .6, 1.4 + 4 * mo.some.length), 0);
+  const tabDay = today.startsWith(year + '-') ? today : year + '-01-01';
+  const rows = months.map((mo) => {
+    const long = fmt(mo.m + '-01', { month: 'long' }), name = long.slice(0, 3);
+    const cells = Array.from({ length: cols }, (_, c) => {
+      const i = c - mo.shift;
+      if (i < 0 || i >= mo.days) return `<div class="ld nil" style="grid-column:${c + 2}"></div>`;
+      const key = `${mo.m}-${String(i + 1).padStart(2, '0')}`, small = routine ? mo.small[i + 1] || [] : [];
+      return `<button type="button" tabindex="${key === tabDay ? 0 : -1}" data-k="ld-${key}" class="ld${T.dateOf(key).getDay() % 6 ? '' : ' we'}${!blankPaper && key === today ? ' now' : ''}${panelOpen && !some && entry.date === key ? ' picked' : ''}" style="grid-column:${c + 2}" data-act="planday" data-day="${key}" aria-label="${fmt(key, { weekday: 'long', day: 'numeric', month: 'long' })}"${small.length ? ` title="${esc(small.map((x) => x.title).join(', '))}"` : ''}><b>${i + 1}</b>${small.length ? `<span class="sm">${small.slice(0, 3).map((x) => markSvg(x.area)).join('')}</span>` : ''}</button>`;
+    }).join('');
+    const side = blankPaper ? '' : `${mo.some.map((x) => `<button type="button" class="sch${x.off ? ' off' : ''}" data-k="so-${esc(x.id)}" data-act="someopen" data-id="${esc(x.id)}" title="${esc(x.t)}">${markSvg(x.area)}<span>${esc(x.t)}</span></button>`).join('')}<button type="button" class="add t13-noprint" data-act="someadd" data-m="${mo.m}" data-k="some-${mo.m}" aria-label="Add something for sometime in ${long}">+ Sometime</button>`;
+    return `<div class="lm${routine ? ' routine' : ''}" style="--lanes:${Math.max(1, mo.lanes)}"><h3 class="lmn">${name}</h3>${cells}${mo.segs.map((x) => linearSeg(x, mo.shift, mo.m)).join('')}<div class="some">${side}</div></div>`;
+  }).join('');
+  return `<section class="t13-lin" aria-label="The year ${year}">${markDefs()}<h2 class="lprint">${year}</h2><div class="lin-scroll"><div class="lin-grid${byName() ? ' byday' : ''}" style="--cols:${cols};--k:${Math.min(1, 172 / tall).toFixed(3)}"><div class="lm heads">${byName() ? Array.from({ length: cols }, (_, c) => `<span class="wd${c % 7 % 6 ? '' : ' we'}" style="grid-column:${c + 2}">${T.WEEKDAYS[c % 7]}</span>`).join('') : ''}<span class="sl">Sometime</span></div>${rows}</div></div></section>`;
+}
+function someForm() {
+  const months = Array.from({ length: 12 }, (_, i) => `${some.m.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`);
+  const pick = (v, label, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label}</option>`;
+  return `<form data-form="some" class="t13-planform"><h2>Sometime in ${fmt(some.m + '-01', { month: 'long' })}</h2>
+    <p class="t13-muted">For what belongs in a month but has no date yet.</p>
+    <label>What is it?<input type="text" name="t" value="${esc(some.t)}" maxlength="60" required autocomplete="off"></label>
+    <div class="two"><label>Month<select name="m">${months.map((m) => pick(m, fmt(m + '-01', { month: 'long' }), some.m)).join('')}</select></label>
+    <label>Area<select name="area">${pick('', 'No area', some.area)}${Object.entries(T.AREAS).map(([k, a]) => pick(k, a.name, some.area)).join('')}</select></label></div>
+    ${some.id ? '<button type="button" data-act="somedate">Give it a date</button>' : ''}
+    <div class="pfoot">${hintFor('some')}<div class="pbtns"><button type="submit">${some.id ? 'Save' : 'Add'}</button><button type="button" data-act="panelclose">Cancel</button>${some.id ? `<button type="button" data-act="somedrop" data-id="${esc(some.id)}">Remove</button>` : ''}</div></div></form>`;
+}
+function linearView(today, sync) {
+  const year = +T.cycleYear(state) + yearN;
+  const mode = (key, label) => `<button type="button" data-act="planmode" data-mode="${key}" data-k="pm-${key}" aria-pressed="${planMode === key}">${label}</button>`;
+  const cat = (key, label) => `<button type="button" class="cat${areasOff.has(key) ? ' off' : ''}" data-act="areaoff" data-area="${key}" data-k="cat-${key}" aria-pressed="${!areasOff.has(key)}" title="${areasOff.has(key) ? 'Show' : 'Hide'} ${label}">${markSvg(key)}${label}</button>`;
+  const head = `<header class="lhead t13-noprint"><span class="motif" aria-hidden="true">${markSvg('work')}<i></i>${markSvg('family')}</span><h1>Year plan</h1>
+    <span class="yr"><button type="button" data-act="yearmove" data-n="-1" data-k="yprev" aria-label="Previous year">‹</button><b>${year}</b><button type="button" data-act="yearmove" data-n="1" data-k="ynext" aria-label="Next year">›</button></span>
+    <span class="modes">${mode('dates', 'Dates')}${mode('year', 'Year')}${mode('energy', 'Energy')}${mode('table', 'Week table')}</span>
+    <span class="tools"><button type="button" data-act="lineadd" data-k="lineadd">Add a date</button><button type="button" data-act="print" data-k="pprint">Print</button><button type="button" data-act="printblank" data-k="pblank">Print blank</button>${helpButton}</span></header>`;
+  const cats = `<div class="lcats t13-noprint" role="group" aria-label="Show or hide an area"><span>Areas</span>${Object.entries(T.AREAS).map(([k, a]) => cat(k, a.name)).join('')}${cat('none', 'No area')}
+    <span class="arr" role="group" aria-label="Arrange the days">${[['0', 'By date'], ['1', 'By day name']].map(([v, label]) => `<button type="button" data-act="arrange" data-v="${v}" data-k="arr-${v}" aria-pressed="${byName() === (v === '1')}">${label}</button>`).join('')}</span>
+    <button type="button" class="cat rt" data-act="routine" data-k="routine" aria-pressed="${showRoutine()}">${showRoutine() ? 'Hide' : 'Show'} weekly repeats and preparation</button></div>`;
+  const panel = panelOpen ? `<aside class="t13-side2 lpanel t13-noprint" tabindex="-1" aria-label="Add or change"><button type="button" class="lclose" data-act="panelclose" aria-label="Close">×</button>${some ? someForm() : planForm(today) + dayList()}</aside>` : '';
+  return `<div class="t13 t13-light t13-linear">${head}${cats}${linearSheet(today)}${sync}${panel}</div>`;
+}
+
+// The energy view, also a year on one page. Columns are weekdays, rows are weeks, so a weekly commitment runs down its whole
 // column. The full width of a column is one day's energy; each band is as wide as what it costs.
 function howOften(d) {
   const on = (d.on?.length ? d.on : [T.dateOf(d.date).getDay()]).map((i) => T.WEEKDAYS[i]).join(', ');
@@ -646,16 +719,18 @@ function rhythm(today) {
 }
 
 function planView(today) {
+  if (!entry && !some) panelOpen = false;      // saved, removed or cancelled
   entry ||= blankEntry('');
+  if (planMode === 'year') return linearView(today, `<p class="t13-sync">${esc(syncNote)}</p>`);
   const tab2 = (mode, label) => `<button type="button" data-act="planmode" data-mode="${mode}" data-k="pm-${mode}" aria-pressed="${planMode === mode}">${label}</button>`;
-  const bar = `<div class="t13-planbar t13-noprint"><span class="seg">${tab2('dates', 'Dates')}${tab2('year', 'Year')}${tab2('table', 'Week table')}</span>
-    <span class="seg"><button type="button" data-act="print" data-k="pprint">Print</button>${planMode === 'year' ? '' : '<button type="button" data-act="printblank" data-k="pblank">Print blank</button>'}${helpButton}</span></div>`;
+  const bar = `<div class="t13-planbar t13-noprint"><span class="seg">${tab2('dates', 'Dates')}${tab2('year', 'Year')}${tab2('energy', 'Energy')}${tab2('table', 'Week table')}</span>
+    <span class="seg"><button type="button" data-act="print" data-k="pprint">Print</button>${planMode === 'energy' ? '' : '<button type="button" data-act="printblank" data-k="pblank">Print blank</button>'}${helpButton}</span></div>`;
   const sync = `<p class="t13-sync">${esc(syncNote)}</p>`;
   if (planMode === 'table') return `<div class="t13 t13-light t13-tablev">${bar}${tableSheet()}${sync}</div>`;
   const chip = (key, label, style = '') => `<button type="button" data-act="area" data-area="${key}" data-k="area-${key || 'all'}" aria-pressed="${areaFilter === key}"${style}>${label}</button>`;
   const chips = `<div class="t13-chips t13-noprint" role="group" aria-label="Show one area">${chip('', 'All')}${Object.entries(T.AREAS).map(([k, a]) => chip(k, `<b>${a.tag}</b> ${a.name}`, ` style="--area:${a.color}"`)).join('')}${chip('none', 'No area')}</div>`;
   const side = `<aside class="t13-side2 t13-noprint" aria-label="Add or change">${planForm(today)}${dayList()}</aside></div>`;
-  if (planMode === 'year') return `<div class="t13 t13-light t13-planv"><div class="t13-planmain">${bar}${chips}${yearSheet(today)}${sync}</div>${side}`;
+  if (planMode === 'energy') return `<div class="t13 t13-light t13-planv"><div class="t13-planmain">${bar}${chips}${yearSheet(today)}${sync}</div>${side}`;
   return `<div class="t13 t13-light t13-planv"><div class="t13-planmain">${bar}${rhythm(today)}${chips}<p class="t13-muted t13-noprint">${DESK.matches ? 'Click a day to set the date, or an entry to change it.' : 'Tap an entry to change it.'} Put fixed dates in first, then the preparation for each.</p>
     ${planSheet(today)}${planList(today)}${sync}</div>${side}`;
 }
@@ -701,6 +776,16 @@ function fitText() {
   });
 }
 
+// Arrows walk the year: left and right by day, up and down by month.
+function dayKeys(e) {
+  const by = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+  if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  const [y, m, d] = e.target.dataset.day.split('-').map(Number), month = m - 1 + by[0];
+  const key = by[1] ? T.addDays(e.target.dataset.day, by[1]) : T.keyOf(new Date(y, month, Math.min(d, new Date(y, month + 1, 0).getDate())));
+  root.querySelector(`[data-k="ld-${key}"]`)?.focus();
+}
+
 // Arrows walk the squares: left and right by day, page keys by week, up and down by row.
 function squareKey(e) {
   const sq = e.target.closest('.t13-lane button.sq');
@@ -724,7 +809,7 @@ export function render(fromSync) {
   // Do not rebuild under someone's fingers when the change came from another device.
   if (fromSync && active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) { stale = true; return; }
   stale = false;
-  const focus = active?.dataset?.k;
+  const focus = active?.dataset?.k, onPanel = active?.matches('.lpanel');
   const today = todayKey();
   if (shownToday && shownToday !== today) selected = null;
   shownToday = today;
@@ -732,7 +817,7 @@ export function render(fromSync) {
   const p = T.progress(state, today);
   const phone = () => (tab === 'setup' ? setupView() : tab === 'plan' ? planView(today) : phoneHome(p, today));
   // A redraw rebuilds the inner scrollers, so put them back where they were.
-  const SCROLLERS = ['.t13-planmain', '.t13-side2'], was = SCROLLERS.map((q) => root.querySelector(q)?.scrollTop || 0);
+  const SCROLLERS = ['.t13-planmain', '.t13-side2'], was = SCROLLERS.map((q) => root.querySelector(q)?.scrollTop || 0), across = root.querySelector('.lin-scroll')?.scrollLeft || 0;
   const full = check.screen(tab) || week.screen(tab);
   if (!full && FULL.includes(tab)) tab = origin;      // its night is over
   root.innerHTML = (full || (tab === 'reset' ? resetView() : DESK.matches ? deskHome(p, today, selected || today) : phone())) + undoBar();
@@ -741,7 +826,26 @@ export function render(fromSync) {
   if (toTop) { root.scrollTop = 0; toTop = false; }
   else SCROLLERS.forEach((q, i) => { const el = root.querySelector(q); if (el && was[i] && !(panelTop && q === '.t13-side2')) el.scrollTop = was[i]; });
   panelTop = false;
+  if (across) { const el = root.querySelector('.lin-scroll'); if (el) el.scrollLeft = across; }
   if (focus) root.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
+  // The floating form keeps the keyboard while it is open, so Escape works, and hands it back when it closes.
+  if (tab === 'plan' && planMode === 'year' && (!fromSync || onPanel)) {
+    if (panelOpen) { if (!root.contains(document.activeElement)) root.querySelector('.lpanel')?.focus({ preventScroll: true }); }
+    else if (back) { root.querySelector(`[data-k="${back}"]`)?.focus({ preventScroll: true }); back = ''; }
+  }
+}
+
+// A half-done "Give it a date" must not outlive its form: the next thing saved would remove that Sometime line.
+function dropLink() { if (entry?.some) entry = null; }
+function closePanel() { panelOpen = false; some = null; back = ''; dropLink(); }
+// The linear year's floating form, ready to type in. A phone waits for a tap, so its keyboard does not jump up.
+function openPanel(el, forSome) {
+  if (!forSome) some = null;
+  if (el && !el.closest('.lpanel')) back = el.dataset.k || '';
+  panelOpen = panelTop = true;
+  render();
+  if (DESK.matches) root.querySelector('.lpanel input[type="text"]')?.focus({ preventScroll: true });
+  return false;
 }
 
 const ACTIONS = {
@@ -755,7 +859,7 @@ const ACTIONS = {
   print: () => { window.print(); return false; },
   // The page stays blank until the print dialog closes, then comes back.
   printblank: () => { blankPaper = true; render(); window.print(); return false; },
-  planmode: (el) => { planMode = el.dataset.mode; blankPaper = false; toTop = true; },
+  planmode: (el) => { planMode = el.dataset.mode; blankPaper = false; toTop = true; closePanel(); },
   area: (el) => { areaFilter = el.dataset.area; },
   tablemove: (el) => { tableWeek = T.addDays(tableSunday(), +el.dataset.n); },
   copyweek: () => { const w = tableSunday(); T.copyLevels(state, T.addDays(w, -7), w, newId, Date.now()); save(); },
@@ -799,10 +903,21 @@ const ACTIONS = {
     if (g && window.confirm(`Remove the goal "${g.title}"? Its steps stop counting.`)) { state.goals[g.id] = { ...g, gone: true, u: Date.now() }; save(); }
   },
   dropduty: (el) => { remove('duties', el.dataset.id); if (entry?.id === el.dataset.id) entry = null; },
-  planday: (el) => { if (entry.id) entry = blankEntry(el.dataset.day); else entry.date = el.dataset.day; },
+  planday: (el) => { if (entry.id) entry = blankEntry(el.dataset.day); else entry.date = el.dataset.day; if (planMode === 'year') return openPanel(el); },
+  lineadd: (el) => { if (entry.id || entry.some) entry = blankEntry(''); return openPanel(el); },
+  panelclose: () => { panelOpen = false; some = null; if (entry.id || entry.some) entry = null; },
+  areaoff: (el) => { const k = el.dataset.area; if (!areasOff.delete(k)) areasOff.add(k); },
+  routine: () => { try { localStorage.setItem(ROUTINE_KEY, showRoutine() ? '0' : '1'); } catch { /* it just shows again next time */ } },
+  arrange: (el) => { try { localStorage.setItem(BYDAY_KEY, el.dataset.v); } catch { /* back to day names next time */ } },
+  someadd: (el) => { dropLink(); some = { id: '', m: el.dataset.m, t: '', area: '' }; return openPanel(el, true); },
+  someopen: (el) => { const x = state.someday[el.dataset.id]; if (!x) return; dropLink(); some = { area: '', ...x, id: el.dataset.id }; return openPanel(el, true); },
+  // The dated entry takes over when it is saved; until then the Sometime line stays.
+  somedate: () => { entry = { ...blankEntry(''), title: some.t, area: some.area, some: some.id }; return openPanel(); },
+  somedrop: (el) => { remove('someday', el.dataset.id); some = null; panelOpen = false; },
   planopen: (el) => { panelTop = true; const d = state.duties[el.dataset.id]; if (d) entry = { ...blankEntry(d.date), ...structuredClone(d), id: el.dataset.id, occ: el.dataset.day || '' };
     // On the phone the form sits under the year, so go to it.
-    if (planMode === 'year' && !DESK.matches) { render(); root.querySelector('.t13-planform').scrollIntoView(); return false; }
+    if (planMode === 'year') return openPanel(el);
+    if (planMode === 'energy' && !DESK.matches) { render(); root.querySelector('.t13-planform').scrollIntoView(); return false; }
   },
   cost: (el) => { entry.cost = +el.dataset.n; },
   yearmove: (el) => { yearN = Math.min(5, Math.max(-5, yearN + +el.dataset.n)); },
@@ -867,17 +982,27 @@ const FORMS = {
   },
   plan: (form) => {
     readEntry(form);
-    const { id, occ, moveto, ex, ...d } = entry;
+    const { id, occ, moveto, ex, some: was, ...d } = entry;
     const say = (text) => { hint = { k: 'plan', text }; render(); return false; };
     if (!d.title.trim() || !d.date) return say('Give it a name and a date first.');
     if (d.end && d.end < d.date) return say('The last day is before the date.');
     if (d.repeat && d.until && d.until < d.date) return say('"Repeat until" is before the date.');
     if (id && state.duties[id]?.gone) return say('This was removed on another device. Press Cancel, then add it again.');
+    if (was && (!state.someday[was] || state.someday[was].gone)) return say('This was already moved or removed on another device. Press Cancel.');
     const key = id || newId();
     // Skips and moves are changed by their own buttons, so the saved ones are kept.
     state.duties[key] = T.clean({ duties: { [key]: { ...d, ex: state.duties[id]?.ex, title: d.title.trim(), u: Date.now() } } }).duties[key];
+    if (was) state.someday[was] = { ...state.someday[was], gone: true, u: Date.now() };
     hint = { k: 'plan', text: `Saved "${d.title.trim()}".` };
     entry = null;
+  },
+  some: (form, data) => {
+    const t = data.t.trim();
+    if (!t) return nudge('some', 'Write what it is first.', '');
+    if (some.id && state.someday[some.id]?.gone) return nudge('some', 'This was moved or removed on another device. Press Cancel.', '');
+    const key = some.id || newId();
+    state.someday[key] = T.clean({ someday: { [key]: { m: data.m, t, area: data.area, u: Date.now() } } }).someday[key];
+    some = null; panelOpen = false;
   },
   level: (form, data) => {
     const t = data.t.trim(), { r, l, week } = form.dataset;
@@ -898,7 +1023,7 @@ export function openReset() {
 }
 // Plan has its own place in the menu but shares this view, its data and its redraws.
 export function openPlan() {
-  if (tab !== 'plan') { tab = 'plan'; blankPaper = false; toTop = true; }
+  if (tab !== 'plan') { tab = 'plan'; blankPaper = false; toTop = true; closePanel(); }
   render();
 }
 
@@ -924,6 +1049,7 @@ export function mount(el) {
       readEntry(e.target.form);
       if (e.target.name === 'cost') root.querySelectorAll('[data-act="cost"]').forEach((b) => b.setAttribute('aria-pressed', String(T.costLevel(+entry.cost)?.n === +b.dataset.n)));
     }
+    if (e.target.form?.dataset.form === 'some') some[e.target.name] = e.target.value;
     if (e.target.form && e.target.dataset.k) drafts[e.target.dataset.k] = e.target.value;
     if (e.target.dataset.check) { check.input(e.target); return; }
     if (e.target.dataset.week) { week.input(e.target); return; }
@@ -945,6 +1071,8 @@ export function mount(el) {
   });
   root.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches('textarea.t13-text')) { e.preventDefault(); e.target.blur(); }
+    else if (e.key === 'Escape' && panelOpen) { ACTIONS.panelclose(); render(); }
+    else if (e.target.matches('button.ld')) dayKeys(e);
     else squareKey(e);
   });
   // Refit when the view is first shown or its width changes.

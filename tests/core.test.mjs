@@ -179,7 +179,7 @@ test('new duty fields are kept, bad ones dropped, and old records load unchanged
   const c = T.clean({ duties: { a: full, b: bad, c: old } }).duties;
   assert.deepEqual(c, { a: full, b: { title: 'x', date: '2027-01-09', u: 1 }, c: old });
   const before = { v: 1, goals: {}, days: {}, parked: {}, duties: { c: old }, years: {}, tactics: {}, drives: {}, marks: {}, checks: {}, settings: { start: '2027-01-03', awayFrom: '', awayTo: '', u: 1 } };
-  assert.deepEqual(T.clean(before), { ...before, levels: {}, resets: {} });
+  assert.deepEqual(T.clean(before), { ...before, levels: {}, resets: {}, someday: {} });
 });
 
 test('the week table survives checking, merging and a backup round trip', () => {
@@ -374,4 +374,36 @@ test('energy: the year counts rounds, skips, spans and days over 100%', () => {
   assert.equal(y.weekdays[2], Math.round((51 * 60 + 50) / 52));
   assert.equal(T.costLevel(0), null);
   assert.equal(T.costLevel(36).name, 'Heavy');
+});
+
+test('linear year: runs are cut by month, names never share a line, routine stays apart', () => {
+  const s = T.emptyState();
+  s.duties = {
+    a: { title: 'Build', date: '2026-12-20', end: '2027-02-05', u: 1 }, b: { title: 'Late', date: '2027-01-31', area: 'work', u: 1 },
+    c: { title: 'Gym', date: '2027-01-04', repeat: 'week', area: 'health', u: 1 }, d: { title: 'Rent', date: '2027-01-31', repeat: 'month', u: 1 },
+    e: { title: 'Gone', date: '2027-03-01', gone: true, u: 1 },
+  };
+  s.someday = { x: { m: '2027-02', t: 'Read', area: 'health', u: 1 } };
+  const y = T.linearYear(s, 2027), of = (i, id) => y[i].segs.find((x) => x.id === id);
+  assert.deepEqual([of(0, 'a').a, of(0, 'a').b, of(0, 'a').head, of(0, 'a').tail], [1, 31, false, false]);
+  assert.deepEqual([of(1, 'a').a, of(1, 'a').b, of(1, 'a').tail, of(2, 'a')], [1, 5, true, undefined]);
+  assert.equal(of(0, 'b').name, 'left');
+  assert.equal(of(1, 'd').a, 28);
+  assert.ok(y.every((m) => !m.segs.some((x) => x.id === 'c' || x.id === 'e')) && y[0].small[4].some((x) => x.id === 'c'));
+  for (const m of y) for (const p of m.segs) for (const q of m.segs) if (p !== q && p.lane === q.lane) assert.ok(p.hi < q.lo || q.hi < p.lo);
+  const w = T.linearYear(s, 2027, [], true);
+  assert.deepEqual([w[0].shift, w[7].shift, y[0].shift], [5, 0, 0]);       // 1 Jan 2027 is a Friday, 1 Aug a Sunday
+  for (const m of w) for (const p of m.segs) assert.ok(p.hi + m.shift <= 37 && p.lo + m.shift >= 1);
+  s.duties.f = { title: 'x'.repeat(60), date: '2027-05-01', end: '2027-05-21', u: 1 }; s.duties.g = { title: 'x'.repeat(60), date: '2027-06-16', u: 1 };
+  for (const by of [true, false]) for (const m of T.linearYear(s, 2027, [], by)) for (const p of m.segs) assert.ok(p.hi + m.shift <= T.yearCols(by) && p.lo + m.shift >= 1, `${p.title} ${p.lo} ${p.hi}`);
+  assert.equal(y[1].some[0].t, 'Read');
+  assert.equal(T.linearYear(s, 2027, ['work'])[0].segs.find((x) => x.id === 'b').name, '');
+});
+
+test('someday: cleaned, merged newest wins, kept when an older window drops it', () => {
+  const x = { m: '2027-08', t: 'Read', area: 'health', u: 5 };
+  const c = T.clean({ someday: { a: x, b: { ...x, m: '2027-13' }, c: { ...x, t: ' ' }, d: { ...x, area: 'toString' } } }).someday;
+  assert.deepEqual(Object.keys(c), ['a', 'd']); assert.equal('area' in c.d, false);
+  assert.deepEqual(T.merge({ someday: { a: x } }, {}).someday.a, x);
+  assert.equal(T.merge({ someday: { a: x } }, { someday: { a: { ...x, gone: true, u: 6 } } }).someday.a.gone, true);
 });

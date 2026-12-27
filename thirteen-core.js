@@ -5,7 +5,8 @@
 //          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,cost:1-100,why,prep:[{t,n}],ex:{original:''|movedTo}}},
 //          checks:{'YYYY-MM-DD':{s,n,ok,fix,j,ga,gr,u}} (the nightly check, see check-core.js),
 //          resets:{sunday:{glad,v,her,ex,q,d,u}} (Sunday's reset, see week-core.js),
-//          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}}, settings:{start,awayFrom,awayTo,u} }
+//          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}},
+//          someday:{id:{m:'YYYY-MM',t,area,u,gone}} (a month but no date yet), settings:{start,awayFrom,awayTo,u} }
 // Every record carries `u` (when it last changed). Two copies merge record by record, newest wins,
 // so a tab that has been open for a week cannot wipe what another device saved since.
 
@@ -16,7 +17,7 @@ export const MAX_GOALS = 4;
 export const GOAL_COLORS = ['#58A6FF', '#F2B134', '#BC8CFF', '#FF8FAB'];
 
 export function emptyState() {
-  return { v: 1, goals: {}, days: {}, parked: {}, duties: {}, years: {}, tactics: {}, drives: {}, marks: {}, checks: {}, resets: {}, levels: {}, settings: { start: DEFAULT_START, awayFrom: '', awayTo: '', u: 0 } };
+  return { v: 1, goals: {}, days: {}, parked: {}, duties: {}, years: {}, tactics: {}, drives: {}, marks: {}, checks: {}, resets: {}, levels: {}, someday: {}, settings: { start: DEFAULT_START, awayFrom: '', awayTo: '', u: 0 } };
 }
 
 // ── dates (local calendar days, never UTC) ──
@@ -370,12 +371,61 @@ export function yearLoad(state, year, keep = () => true) {
   return { from, to, list, days, over, weekdays: sum.map((s, i) => Math.round(s / n[i])), average: Math.round(add(sum) / add(n)) };
 }
 
+// ── the linear year: a row per month, a column per day ──
+// How many day columns a name needs at the narrowest the page gets. Too many only costs an extra line.
+const nameCols = (t, px) => Math.ceil((t.length * 6.6 + 14) / px);
+// By day name a month starts under its own weekday, so the widest needs 6 empty columns and 31 days.
+export const yearCols = (byDay) => (byDay ? 37 : 31);
+// Each month: `segs` are named dates and runs, `small` is the routine by day (weekly repeats, preparation,
+// month-end reports), `some` is what has a month but no date. A run is cut at the end of a month and goes on
+// in the next. `name` says where the name goes: in the line, right or left of it, or none if its area is off.
+export function linearYear(state, year, off = [], byDay = false) {
+  const from = `${year}-01-01`, to = `${year}-12-31`, isOff = (area) => off.includes(area || 'none');
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const m = `${year}-${String(i + 1).padStart(2, '0')}`;
+    return { m, shift: byDay ? new Date(year, i, 1).getDay() : 0, days: new Date(year, i + 1, 0).getDate(), segs: [], small: {}, lanes: 0,
+      some: Object.entries(state.someday).filter(([, x]) => !x.gone && x.m === m).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, x]) => ({ id, ...x, off: isOff(x.area) })) };
+  });
+  for (const x of duties(state, from, to)) {
+    if ((!x.id || x.kind === 'prep' || WEEKLY.includes(x.repeat)) && !isOff(x.area)) (months[+x.date.slice(5, 7) - 1].small[+x.date.slice(8)] ||= []).push(x);
+  }
+  for (const [id, d] of Object.entries(state.duties)) {
+    if (d.gone || WEEKLY.includes(d.repeat)) continue;
+    const span = d.end ? diffDays(d.date, d.end) : 0;
+    for (const { day, orig } of rounds(d, addDays(from, -span), to)) {
+      const end = addDays(day, span);
+      for (const mo of months) {
+        const first = `${mo.m}-01`, last = `${mo.m}-${mo.days}`;
+        if (end < first || day > last) continue;
+        const a = day < first ? 1 : +day.slice(8), b = end > last ? mo.days : +end.slice(8), need = nameCols(d.title, byDay ? 21 : 25);
+        const after = yearCols(byDay) - b - mo.shift, before = a + mo.shift - 1, inside = b - a + 1 >= need + 2;
+        // Beside the marks: right if it fits, else left, else the roomier side with the name cut short.
+        const right = after >= need || (before < need && after >= before), room = right ? after : before, w = Math.min(need, room);
+        const name = isOff(d.area) ? '' : inside ? 'in' : right ? 'right' : 'left';
+        mo.segs.push({ id, orig, title: d.title, area: d.area || '', day, end, a, b, head: day >= first, tail: end <= last, name, ...(!inside && need > room ? { room } : {}), lo: name === 'left' ? a - w : a, hi: name === 'right' ? b + w : b });
+      }
+    }
+  }
+  for (const mo of months) {
+    const full = [];                                     // the last column taken on each line
+    mo.segs.sort((x, y) => x.lo - y.lo || y.hi - x.hi || (x.id < y.id ? -1 : 1));
+    for (const x of mo.segs) {
+      const free = full.findIndex((hi) => hi < x.lo);
+      x.lane = free < 0 ? full.length : free;
+      full[x.lane] = x.hi;
+    }
+    mo.lanes = full.length;
+  }
+  return months;
+}
+
 // ── checking: storage, the cloud and backup files are all treated as untrusted ──
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 const isId = (v) => typeof v === 'string' && /^[a-z0-9]{1,40}$/i.test(v);
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && keyOf(dateOf(v)) === v;
+const isMonth = (v) => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 function cleanMap(map, isKey, fix) {
   const out = {};
   if (!isObj(map)) return out;
@@ -455,6 +505,8 @@ export function clean(raw) {
     }),
     levels: cleanMap(s.levels, isId, (x) => (isDate(x.w) && Object.hasOwn(LEVEL_ROWS, x.r) && [1, 2, 3].includes(x.l) && text(x.t, 120).trim()
       ? { w: weekStart(x.w), r: x.r, l: x.l, t: text(x.t, 120), ...(x.o && Object.hasOwn(OWNERS, x.o) ? { o: x.o } : {}), u: num(x.u), ...flag(x) } : null)),
+    someday: cleanMap(s.someday, isId, (x) => (isMonth(x.m) && text(x.t, 60).trim()
+      ? { m: x.m, t: text(x.t, 60), ...(typeof x.area === 'string' && Object.hasOwn(AREAS, x.area) ? { area: x.area } : {}), u: num(x.u), ...flag(x) } : null)),
     settings: {
       // A start saved when weeks began on Monday moves back to that week's Sunday.
       start: isDate(set.start) ? weekStart(set.start) : DEFAULT_START,
@@ -500,6 +552,7 @@ export function merge(a, b) {
     checks: mergeMap(x.checks, y.checks),
     resets: mergeMap(x.resets, y.resets),
     levels: mergeMap(x.levels, y.levels),
+    someday: mergeMap(x.someday, y.someday),
     settings: y.settings.u > x.settings.u ? y.settings : x.settings,
   };
 }

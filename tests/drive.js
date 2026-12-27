@@ -366,7 +366,7 @@ async function year(mode) {
   set('why', 'Late night'); $('.t13-planform').requestSubmit(); await settle();
   const [id, d] = Object.entries(saved().duties).find(([, x]) => x.title === 'Energy <i>');
   check('cost and reason are saved', d.cost === 30 && d.why === 'Late night', JSON.stringify(d));
-  press('[data-mode="year"]');
+  press('[data-mode="energy"]');
   const bands = view().querySelectorAll(`.yd i[data-id="${id}"]`);
   check('a weekly commitment runs down its whole column', bands.length === 52 && [...bands].every((b) => [...b.closest('.yg').children].indexOf(b.parentElement) % 8 === 3), String(bands.length));
   check('the year says the cost and why in words', /30% \(Steady\)/.test($('.yl').textContent) && /Why: Late night/.test($('.yl').textContent) && !$('.yl button b i'));
@@ -385,8 +385,73 @@ async function year(mode) {
   press('[data-mode="dates"]'); window.go('t13');
 }
 
+// The linear year: a click on a day opens the form over the page, and what is saved shows on its month.
+async function linear(mode) {
+  const set = (name, value) => type($(`.lpanel [name="${name}"]`), value), send = async () => { $('.lpanel form').requestSubmit(); await settle(); };
+  if (mode === 'desk') window.go('plan'); else { window.go('t13'); press('.t13-phone [data-act="goplan"]'); }
+  press('[data-mode="year"]');
+  check('the year opens by day name', $('[data-act="arrange"][data-v="1"]').getAttribute('aria-pressed') === 'true' && view().querySelectorAll('.wd').length === 37);
+  press('[data-act="arrange"][data-v="0"]');
+  check('linear year: 12 months, 365 days, no form until asked', view().querySelectorAll('.lmn').length === 12 && view().querySelectorAll('.ld:not(.nil)').length === 365 && view().querySelectorAll('.ld.nil').length === 7 && !$('.lpanel'));
+  press('.ld[data-day="2027-04-28"]');
+  check('a day opens the form with its date', $('.lpanel [name="date"]').value === '2027-04-28');
+  set('title', 'Trip <i>'); set('area', 'family'); set('end', '2027-06-20'); await send();
+  const found = () => Object.entries(saved().duties).find(([, d]) => d.title === 'Trip <i>' && !d.gone);
+  const [id, d] = found(), segs = () => [...view().querySelectorAll(`.ls[data-id="${id}"]`)];
+  check('a run is saved and the form closes', d.end === '2027-06-20' && d.area === 'family' && !$('.lpanel'));
+  check('it runs across three months, named in each', segs().length === 3 && segs().every((s) => s.textContent === 'Trip <i>') && segs()[1].classList.contains('cont') && !segs()[1].classList.contains('tail'));
+  const at = (day) => { const r = $(`.ld[data-day="${day}"]`).getBoundingClientRect(); return r.left + r.width / 2; }, mid = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
+  check('its marks sit on the first and last day', Math.abs(mid(segs()[0].querySelector('.mk')) - at('2027-04-28')) < 1.5 && Math.abs(mid([...segs()[2].querySelectorAll('.mk')].at(-1)) - at('2027-06-20')) < 1.5);
+  press('.ld[data-day="2027-06-30"]'); set('title', 'A rather long name for a late day'); await send();
+  const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const names = [...view().querySelectorAll('.nm')].map((e) => e.getBoundingClientRect());
+  check('no two names overlap', !names.some((a, i) => names.some((b, j) => j > i && hit(a, b))));
+  const grid = $('.lin-grid').getBoundingClientRect(); check('no name leaves the page', names.every((r) => r.left >= grid.left - 1 && r.right <= grid.right + 1));
+  press('[data-act="arrange"][data-v="1"]');
+  const heads = [...view().querySelectorAll('.wd')], under = (el) => heads.find((h) => { const r = h.getBoundingClientRect(), x = mid(el); return x > r.left && x < r.right; })?.textContent;
+  check('by day name: every day sits under its weekday', heads.length === 37 && [...view().querySelectorAll('button.ld')].every((e) => under(e) === new Date(e.dataset.day + 'T12:00').toLocaleDateString('en-US', { weekday: 'short' })));
+  check('by day name: marks still sit on their days', Math.abs(mid(segs()[0].querySelector('.mk')) - at('2027-04-28')) < 1.5 && Math.abs(mid([...segs()[2].querySelectorAll('.mk')].at(-1)) - at('2027-06-20')) < 1.5);
+  const nb = [...view().querySelectorAll('.nm')].map((e) => e.getBoundingClientRect()), gb = $('.lin-grid').getBoundingClientRect();
+  check('by day name: no names overlap or leave the page', !nb.some((a, i) => nb.some((b, j) => j > i && hit(a, b))) && nb.every((r) => r.left >= gb.left - 1 && r.right <= gb.right + 1));
+  press('[data-act="arrange"][data-v="0"]'); check('by date again', !$('.wd') && $('.ld[data-day="2027-05-01"]').style.gridColumn.startsWith('2'));
+  press('[data-act="areaoff"][data-area="family"]');
+  check('an area switched off keeps a grey line, no name', segs().length === 3 && !segs()[0].querySelector('.nm')); press('[data-act="areaoff"][data-area="family"]');
+  check('routine is off to start with', !$('.ld .sm')); press('[data-act="routine"]');
+  check('and shows weekly repeats and reports as small marks', view().querySelectorAll('.ld .sm').length > 20); press('[data-act="routine"]');
+  // sometime: add, then give it a date
+  press('[data-act="someadd"][data-m="2027-08"]'); type($('.lpanel [name="t"]'), 'Read <b>three</b>'); await send();
+  const [sid, sm] = Object.entries(saved().someday).find(([, x]) => !x.gone) || [];
+  check('Sometime is saved to its month', sm?.m === '2027-08' && /Read <b>three/.test($('.sch').textContent));
+  press(`[data-act="someopen"][data-id="${sid}"]`); press('[data-act="somedrop"]'); await settle(); check('Sometime removed', !$('.sch'));
+  press('[data-act="undo"]'); await settle(); check('and brought back', !!$('.sch'));
+  press(`[data-act="someopen"][data-id="${sid}"]`); press('[data-act="somedate"]'); check('giving it a date keeps the name', $('.lpanel [name="title"]').value === 'Read <b>three</b>');
+  check('still there until the date is saved', !saved().someday[sid].gone);
+  set('date', '2027-08-14'); await send();
+  check('then it moves onto the calendar', saved().someday[sid].gone === true && !$('.sch') && Object.values(saved().duties).some((x) => x.title === 'Read <b>three</b>' && x.date === '2027-08-14'));
+  const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  press(`.ls[data-id="${id}"]`); key('Escape'); check('Escape closes the form and the keyboard goes back', !$('.lpanel') && document.activeElement?.dataset.id === id);
+  $('.ld[data-day="2027-01-31"]').focus(); key('ArrowDown'); key('ArrowRight'); check('arrows walk the days', document.activeElement?.dataset.day === '2027-03-01' && view().querySelectorAll('.ld[tabindex="0"]').length === 1);
+  // a "Give it a date" that was left halfway must not take its Sometime line with it
+  const later = async (t) => { press('[data-act="someadd"][data-m="2027-09"]'); type($('.lpanel [name="t"]'), t); await send(); return Object.entries(saved().someday).find(([, x]) => x.t === t)[0]; };
+  const left = await later('Read the book');
+  for (const leave of [async () => { await later('Another'); }, async () => { press('[data-mode="dates"]'); press('[data-mode="year"]'); }, async () => { press('[data-act="lineadd"]'); }]) {
+    press(`[data-act="someopen"][data-id="${left}"]`); press('[data-act="somedate"]'); await leave();
+    press('.ld[data-day="2027-04-28"]'); const clean = $('.lpanel [name="title"]').value === ''; set('title', 'Dentist'); await send();
+    check('a half-done date leaves the Sometime line alone', clean && !saved().someday[left].gone);
+    const den = Object.entries(saved().duties).find(([, x]) => x.title === 'Dentist' && !x.gone)[0]; press(`.ls[data-id="${den}"]`); press('.lpanel [data-act="dropduty"]'); await settle();
+  }
+  press(`[data-act="someopen"][data-id="${left}"]`); press('[data-act="somedate"]'); press('.ld[data-day="2027-04-28"]');
+  check('clicking a day fills in the date for it', $('.lpanel [name="title"]').value === 'Read the book' && $('.lpanel [name="date"]').value === '2027-04-28'); press('[data-act="panelclose"]');
+  for (const t of ['Read the book', 'Another']) { press(`[data-act="someopen"][data-id="${Object.entries(saved().someday).find(([, x]) => x.t === t && !x.gone)[0]}"]`); press('[data-act="somedrop"]'); await settle(); }
+  press('[data-act="printblank"]'); await sleep(30); check('blank year has no entries', !$('.ls') && view().querySelectorAll('.lmn').length === 12);
+  window.dispatchEvent(new Event('afterprint')); await sleep(30); check('entries come back after printing', !!$('.ls'));
+  for (const w of mode === 'phone' ? [320, 375, 414] : []) { view().style.maxWidth = w + 'px'; await sleep(60); check(`linear year page fits ${w}px`, view().scrollWidth <= view().clientWidth + 1); view().style.maxWidth = ''; }
+  for (const t of ['Trip <i>', 'A rather long name for a late day', 'Read <b>three</b>']) { press(`.ls[data-id="${Object.entries(saved().duties).find(([, x]) => x.title === t && !x.gone)[0]}"]`); press('.lpanel [data-act="dropduty"]'); await settle(); }
+  press('[data-mode="dates"]'); window.go('t13');
+}
+
 async function shot(name) {
-  const paper = /^(editplan|table|blankplan|blanktable)$/.test(name) || name === 'phoneplan' || /year/.test(name) || name === 'phonetable';
+  const paper = /^(editplan|table|blankplan|blanktable)$/.test(name) || name === 'phoneplan' || /year|linear/.test(name) || name === 'phonetable';
   await seed();
   const state = JSON.parse(JSON.stringify(saved()));
   const id = (n) => goalId(n);
@@ -404,7 +469,7 @@ async function shot(name) {
   state.tactics = { t1: { w: '2027-01-17', t: 'Send the trend page', g: id('Work'), u: 1 }, t2: { w: '2027-01-17', t: 'Draft the sync check', g: id('Build'), u: 1 }, t3: { w: '2027-01-10', t: 'Book the venue', g: id('Ministry'), u: 1 } };
   Object.assign(state.days['2027-01-21'].items[0], { w: 't1', at: '06:30' });
   if (/plan|table/.test(name)) state.levels = Object.fromEntries([['school', 1, 'Read aloud, 15 minutes', 'her'], ['school', 2, 'One math page', 'her'], ['school', 3, 'Nature walk and journal', 'both'], ['home', 1, 'Dishes and one load of laundry', 'both'], ['home', 2, 'Floors', 'me'], ['home', 3, 'Clear out the storage shelf', ''], ['goals', 1, 'Two workouts', 'me'], ['goals', 2, 'Third workout', 'me'], ['biz', 1, 'Write down one idea', 'both'], ['biz', 3, 'Cost the best idea', 'me']].map(([r, l, t, o], i) => ['lv' + i, { w: '2027-01-17', r, l, t, o, u: 1 }]));
-  if (/plan|year/.test(name)) Object.assign(state.duties, {
+  if (/plan|year|linear/.test(name)) Object.assign(state.duties, {
     s4: { title: 'Budget review', date: '2027-02-16', u: 1, kind: 'deadline', area: 'work' },
     s5: { title: 'Gym', date: '2027-01-04', u: 1, kind: 'commitment', repeat: 'week', on: [1, 3, 5], area: 'health' },
     s1: { title: 'Preach', area: 'faith', date: '2027-02-14', u: 1, prep: [{ t: 'Choose text', n: 21 }, { t: 'Outline', n: 10 }, { t: 'Slides', n: 4 }, { t: 'Run-through', n: 1 }] },
@@ -419,6 +484,15 @@ async function shot(name) {
     state.duties.s7 = { title: 'Date night', area: 'family', date: '2027-01-09', u: 1, kind: 'commitment', repeat: 'week2', cost: 30 };
     state.duties.s8 = { title: 'Homeschool', area: 'family', date: '2027-01-04', u: 1, kind: 'commitment', repeat: 'weekdays' };
   }
+  if (/linear/.test(name)) {
+    const add = (id, title, area, date, end, more = {}) => { state.duties[id] = { title, area, date, u: 1, ...(end ? { end } : {}), ...more }; };
+    add('l1', 'Build the scoreboard', 'build', '2027-02-01', '2027-03-12'); add('l2', 'Half-marathon training', 'health', '2027-03-16', '2027-05-14');
+    add('l3', 'Half marathon', 'health', '2027-05-15'); add('l4', 'Year-end close', 'work', '2027-06-21', '2027-07-09'); add('l5', 'Annual check-up', 'health', '2027-06-08');
+    add('l6', 'Homeschool term two', 'family', '2027-08-02', '2027-10-15'); add('l7', 'Camping', 'family', '2027-06-17', '2027-06-18'); add('l8', 'Church camp', 'faith', '2027-04-29', '2027-05-02');
+    add('l9', 'Board pack to the directors', 'work', '2027-11-29'); add('l10', 'Christmas break', 'family', '2027-12-20', '2027-12-31'); add('l11', 'Wedding anniversary', 'family', '2027-09-18', '', { repeat: 'year' }); add('l12', 'Passport', '', '2027-10-20');
+    if (name === 'lineardense') for (let m = 1; m <= 12; m++) for (let i = 0; i < 6; i++) { const mm = String(m).padStart(2, '0'); add(`x${m}q${i}`, 'Something with a name', ['work', 'faith', 'health'][i % 3], `2027-${mm}-${String(10 + i).padStart(2, '0')}`); if (i < 4) state.someday[`y${m}q${i}`] = { m: `2027-${mm}`, t: 'Read a book ' + i, area: 'health', u: 1 }; }
+    state.someday = { ...state.someday, a: { m: '2027-02', t: 'Learn the new design tool', area: 'build', u: 1 }, b: { m: '2027-03', t: 'Plan the summer trip', area: 'family', u: 1 }, c: { m: '2027-08', t: 'Read 3 novels', area: 'health', u: 1 } };
+  }
   window.__remote('users/test/thirteen/state', state);
   await settle();
   if (name === 'today') { window.go('today'); return; }
@@ -427,7 +501,11 @@ async function shot(name) {
     press('[data-act="tab"][data-tab="line"]');
     window.go('plan');
     if (/table/.test(name)) press('[data-mode="table"]');
-    if (/year/.test(name)) press('[data-mode="year"]');
+    if (/year/.test(name)) press('[data-mode="energy"]');
+    if (/linear/.test(name)) press('[data-mode="year"]');
+    if (name === 'linear') press('[data-act="arrange"][data-v="0"]');
+    if (/routine|dense/.test(name)) press('[data-act="routine"]');
+    if (name === 'linearedit') press('[data-act="planopen"][data-id="s3"]');
     if (name === 'yearedit') { press('[data-act="planopen"][data-id="s2"]'); $('[data-act="cost"]').scrollIntoView({ block: 'center' }); }
     if (name === 'editplan') { press('[data-act="planopen"][data-id="s5"][data-day="2027-01-06"]'); press('[data-act="skip"]'); await settle(); press('[data-act="planopen"][data-id="s5"][data-day="2027-01-11"]'); }
     if (/blank/.test(name)) press('[data-act="printblank"]');
@@ -444,7 +522,7 @@ try {
   else if (/^check/.test(params.get('run') || params.get('shot') || '')) { const m = await import('/tests/check-drive.js'); await m[params.get('run') === 'check-late' ? 'late' : params.get('run') ? 'run' : 'shot']({ mode: params.get('run') || params.get('shot'), $, text, view, press, type, choose, check, saved, settle, sleep }); }
   else
   if (params.get('shot')) await shot(params.get('shot'));
-  else { await run(params.get('run')); window.go('t13'); await worksheet(params.get('run')); await year(params.get('run')); }
+  else { await run(params.get('run')); window.go('t13'); await worksheet(params.get('run')); await linear(params.get('run')); await year(params.get('run')); }
 } catch (e) { check('driver', false, e.stack); }
 if (!params.get('shot')) {
   const pre = document.createElement('pre');

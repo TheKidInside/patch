@@ -250,9 +250,19 @@ Think of the login screen as a receptionist. While Google is still confirming yo
 
 `help.js` holds the text behind every ? button. Change a control, change its line there.
 
-## The Year view and energy cost
+## The linear year
 
-Think of each weekday as a tall glass, and each commitment as something poured into it every week. Plan > Year draws seven columns (weekdays) by 53 rows (weeks). A band is as wide as the share of one day's energy it takes, so a weekly commitment fills its column from January to December and the white space is what is left.
+Think of a ruler for each month, laid one under the other: day 1 is always at the left, day 31 at the right. Plan > Year draws it (look: Nick Milo's Linear Calendar).
+
+- **Worked out:** `linearYear(state, year, off)` in `thirteen-core.js` cuts anything that runs past the end of a month, decides where each name fits (in the line, right of it, or left of it near the edge) and gives it a line of its own, so names never overlap.
+- **By day name:** each month slides right by the weekday of its 1st (`shift`), across 37 columns instead of 31, so weekends line up. This is the default; the choice is kept on the device.
+- **Left out on purpose:** weekly repeats, preparation and the month-end reports. They come back as small marks with one button; that choice is kept on the device, not in the record.
+- **Saved:** one new map, `someday`: `{ m: 'YYYY-MM', t, area }`. Giving one a date makes a normal entry and removes the Sometime line only once that entry is saved.
+- **The form:** the same Plan form, floating over the page (`panelOpen`), so the year keeps the full width.
+
+## The Energy view and energy cost
+
+Think of each weekday as a tall glass, and each commitment as something poured into it every week. Plan > Energy draws seven columns (weekdays) by 53 rows (weeks). A band is as wide as the share of one day's energy it takes, so a weekly commitment fills its column from January to December and the white space is what is left.
 
 - **Saved:** two optional fields on a duty, `cost` (1 to 100) and `why`. `clean()` drops a cost that is not a number above zero.
 - **Worked out:** `yearLoad(state, year)` in `thirteen-core.js` reuses `rounds()`, so skipped and moved rounds are right without extra code. Weekday figures are averages over the whole year.

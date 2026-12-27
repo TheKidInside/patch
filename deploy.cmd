@@ -5,6 +5,13 @@ REM so Safari's cross-site storage partitioning stops breaking iOS sign-in.
 setlocal
 cd /d "%~dp0"
 
+echo === Numbering this release, or phones would keep the old one ===
+call node tests/stamp.mjs
+if errorlevel 1 goto :failed
+call node --test tests/assets.test.mjs
+if errorlevel 1 goto :failed
+
+echo.
 echo === Firebase login (a browser window will open if you are not signed in) ===
 call firebase login
 if errorlevel 1 goto :failed
@@ -33,7 +40,7 @@ goto :end
 
 :failed
 echo.
-echo Login or the rules did not go through. Nothing was put live.
+echo The numbering, login or the rules did not go through. Nothing was put live.
 
 :end
 echo.

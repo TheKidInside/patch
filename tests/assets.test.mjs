@@ -15,3 +15,4 @@ test('nothing is kept that no page uses', () => {
 });
 test('every crest picture is kept, and no other', () => { assert.deepEqual(kept.PICTURES.map((p) => p.slice(9)).sort(), fs.readdirSync(path.join(root, 'crests')).sort()); });
 test('scripts from other addresses are kept in the version the page asks for', () => { const need = [...html.matchAll(/["'](https:\/\/(?:www\.gstatic|cdnjs|cdn\.)[^"']+\.js)["']/g)].map((m) => m[1]); assert.deepEqual(need.filter((u) => !kept.OUTSIDE.includes(u)), []); });
+test('the build number was renewed after the last change (node tests/stamp.mjs)', async () => { const { stamp } = await import('./stamp.mjs'); assert.equal(/const BUILD = '(\w*)'/.exec(sw)[1], stamp()); });

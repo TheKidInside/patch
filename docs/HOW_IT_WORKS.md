@@ -142,7 +142,8 @@ Navigate `index.html` by function:
   `exportBackup`, `importBackup`.
 - **Reorder:** `initHabitSortable`, `reorderHabitsFromDOM` (SortableJS, Settings list).
 - **What the rooms may use:** `store.app` is the list of things `index.html` lends to the new pages: the habits, a day's status, ticking the Journal habit, opening an entry, a crest or a goal. A page never reaches into another page by itself.
-- `sw.js` keeps the app for offline use. Add every new file to `ASSETS` and raise `CACHE` with each release. `tests/assets.test.mjs` fails when one is forgotten.
+- `sw.js` keeps the app for offline use. The page and its code open from that copy without asking the network, like a book on your own shelf; a newer edition is fetched behind it and is used at the next start, or at once with the Update button. Add every new file to `ASSETS`. Each release needs a new number: `node tests/stamp.mjs` makes it from the files (`deploy.cmd` does this), and `tests/assets.test.mjs` fails when it was forgotten. Without a new number a release reaches nobody.
+- **Opening before sign-in answers:** `patch-in` on the device names the account that was signed in last time. If it is there, your data shows at once and Google is asked behind it. What you change meanwhile is marked unsent (`sync.open(uid, null)` in `sync-merge.js`) and goes up after the answer. Signing out removes it. Tested in `tests/early.mjs`.
 
 ---
 

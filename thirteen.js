@@ -94,10 +94,13 @@ function setNote(text) {
 }
 
 export function connectUser({ db, uid, doc, runTransaction, onSnapshot }) {
-  disconnectUser(storeKey === 'thirteen-' + uid);
+  // Already on screen, and maybe being used, since before sign-in answered: nothing is closed.
+  // What another window saved on this device since is added.
+  const same = storeKey === 'thirteen-' + uid && !cloud;
+  if (!same) disconnectUser(storeKey === 'thirteen-' + uid);
   storeKey = 'thirteen-' + uid;
   try { localStorage.setItem('thirteen-uid', uid); } catch { /* storage full: sign-in still works */ }
-  state = loadLocal();
+  state = same ? T.merge(loadLocal(), state) : loadLocal();
   const ref = doc(db, 'users', uid, 'thirteen', 'state');
   cloud = { ref, db, runTransaction, unsub: null };
   cloud.unsub = onSnapshot(ref, (snap) => {
@@ -114,7 +117,7 @@ export function connectUser({ db, uid, doc, runTransaction, onSnapshot }) {
     console.warn('Thirteen sync failed:', e);
     setNote('Not syncing (' + (e.code || 'error') + '). Saved on this device only.');
   });
-  render();
+  render(same);
 }
 // same: the account whose copy was already on screen has just signed in, so the tab you opened meanwhile stays.
 export function disconnectUser(same = false) {

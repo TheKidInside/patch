@@ -36,10 +36,10 @@ export const shiftMonth = (ym, by) => { const [y, m] = ym.split('-').map(Number)
 
 // One message at the bottom of the screen, with an Undo when there is one.
 let toastT = null;
-export function toast(text, undo) {
+export function toast(text, undo, label = 'Undo') {
   let el = document.getElementById('jtoast');
   if (!el) { el = document.createElement('div'); el.id = 'jtoast'; el.setAttribute('role', 'status'); document.body.append(el); }
-  clearTimeout(toastT); el.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button">Undo</button>' : ''}`; el.className = 'ios jtoast on';
+  clearTimeout(toastT); el.innerHTML = `<span>${esc(text)}</span>${undo ? `<button type="button">${esc(label)}</button>` : ''}`; el.className = 'ios jtoast on';
   if (undo) el.querySelector('button').onclick = () => { el.className = 'ios jtoast'; undo(); };
   toastT = setTimeout(() => { el.className = 'ios jtoast'; }, undo ? 7000 : 3500);
 }

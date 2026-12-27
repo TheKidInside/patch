@@ -62,7 +62,9 @@ export function makeSync({ get, set, store, note = () => {}, wait = 600, retry =
   const baseFor = (cloud, last) => (last && cloud?.writes?.includes(last.id) ? last.mine : rec.base);
   const plan = (ms) => { clearTimeout(timer); timer = tx ? setTimeout(push, ms) : null; };
 
+  // run = null: this device's data is on screen but sign-in has not answered yet. Changes are remembered, nothing is sent.
   function open(uid, run) {
+    if (rec && !tx && key === 'patch-sync-' + uid) { tx = run; return; }      // the answer came: carry on with what was changed meanwhile
     close();
     key = 'patch-sync-' + uid;
     if (full) drop();                    // what is saved on this device is not to be trusted against an old base

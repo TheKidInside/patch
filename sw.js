@@ -1,4 +1,7 @@
-const CACHE = 'habits-v26';
+// BUILD is made from the files in ASSETS: `node tests/stamp.mjs` before each release, or tests/assets.test.mjs fails.
+// The app opens from this copy without asking the network, so a release with an old BUILD would never reach anyone.
+const BUILD = '8b7c48bce6';
+const CACHE = 'habits-v28-' + BUILD;
 const ASSETS = ['./index.html', './manifest.json', './icon.svg', './thirteen.js', './thirteen-core.js', './help.js', './sync-merge.js', './thirteen.css', './check.js', './check-core.js', './check.css', './week.js', './week-core.js',
   './ui.js', './speech.js', './store.js', './cards.js', './journal-core.js', './journal.js', './crests.js', './tags.js', './row-core.js', './row.js', './life.js', './life-core.js', './space.css', './row.css', './life.css'];
 // The painted crests: wanted offline too, but a slow line never holds back the update for a picture.
@@ -16,8 +19,10 @@ self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE).then(c => c.addAll(ASSETS.map(a => new Request(a, { cache: 'reload' }))).then(() => Promise.allSettled([...PICTURES, ...OUTSIDE].map(a => c.add(a)))))
   );
-  self.skipWaiting();
+  // No skipWaiting: an open page keeps the copy it started with, so the page and its scripts never drift apart.
+  // The new copy takes over when Patch is next started, or at once when the page asks (the Update button).
 });
+self.addEventListener('message', e => { if (e.data === 'use now') self.skipWaiting(); });
 
 self.addEventListener('activate', e => {
   e.waitUntil(
@@ -47,10 +52,12 @@ self.addEventListener('fetch', e => {
 
   const code = /\.(js|css)$/.test(new URL(e.request.url).pathname) && new URL(e.request.url).origin === location.origin;
   if (e.request.destination === 'document' || code) {
-    // Network-first for HTML and our own code, so the page and its scripts never drift apart
+    // The page and its scripts, all from the one copy of this version. The network only for what is not in it.
+    const own = new URL(e.request.url), home = own.origin === location.origin && /\/(index\.html)?$/.test(own.pathname);
     e.respondWith(
-      (code ? fetch(e.request.url, { cache: 'no-cache' }) : fetch(e.request))
-        .catch(() => caches.match(e.request, { ignoreSearch: true }).then(hit => hit || (code ? Response.error() : caches.match('./index.html'))))
+      caches.open(CACHE).then(c => c.match(home ? './index.html' : e.request, { ignoreSearch: true }).then(hit => hit ||
+        (code ? fetch(e.request.url, { cache: 'no-cache' }) : fetch(e.request))
+          .catch(() => (code ? Response.error() : c.match('./index.html')))))
     );
   } else {
     // Cache-first for other assets

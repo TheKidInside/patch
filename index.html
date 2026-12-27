@@ -1177,6 +1177,8 @@
 </div>
 
 <script>
+  // Signed in here last time: the sign-in page does not cover your own data while Google is asked again.
+  try { if (localStorage.getItem('patch-in') && !localStorage.getItem('patch-signin-tried')) document.getElementById('loginScreen').style.display = 'none'; } catch (e) { /* storage blocked: the sign-in page stays */ }
   // Runs even when the app's own code cannot load (no connection, half-finished update), so the
   // sign-in button never stays greyed out.
   setTimeout(function () {
@@ -1184,6 +1186,7 @@
     var btn = document.getElementById('loginBtn'), msg = document.getElementById('loginError');
     msg.textContent = 'Patch could not finish loading. Check your connection, then reload.';
     msg.style.display = 'block';
+    document.getElementById('loginScreen').style.display = 'flex';
     btn.textContent = 'Reload';
     btn.disabled = false;
     btn.onclick = function reloadPatch() { location.reload(); };
@@ -1279,7 +1282,7 @@
       if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
       migrateHabitNames(habits);
       saveHere();
-      renderActive();
+      renderActive(true);
     },
     store: localStorage,
     note: (text) => { syncText = text; showNote(); },
@@ -1331,11 +1334,19 @@
   // The last account's journal opens from this device at once, before sign-in answers.
   let shownFor = localStorage.getItem('patch-owner') || '';
   if (shownFor) { keepUnsent(shownFor); openStore(shownFor).then(() => t13(() => Journal.reset())); }
+  // Was that account still signed in when the app was closed? Then its data opens at once and can be used, and
+  // Google's answer (one or more trips over the network) is waited for behind it. What is changed meanwhile is
+  // marked as unsent and goes up after the answer. IN is taken away the moment nobody is signed in.
+  const IN = 'patch-in';
+  const early = !!shownFor && localStorage.getItem(IN) === shownFor && !localStorage.getItem('patch-signin-tried');
+  if (early) sync.open(shownFor, null);
 
   // Auth state drives data loading and realtime sync
   onAuthStateChanged(auth, async (user) => {
-    if (!user) { shownFor = ''; sync.close(); t13(() => Thirteen.disconnectUser()); closeStore(); t13(() => Journal.reset()); t13(() => Life.reset()); showLoginScreen(); return; }
-    if (!ownData(user.uid)) return;
+    if (!user) { localStorage.removeItem(IN); shownFor = ''; sync.close(); t13(() => Thirteen.disconnectUser()); closeStore(); t13(() => Journal.reset()); t13(() => Life.reset()); showLoginScreen(); return; }
+    const open = early && shownFor === user.uid;     // already on screen, maybe in use
+    if (!ownData(user.uid)) { localStorage.removeItem(IN); return; }
+    try { localStorage.setItem(IN, user.uid); } catch { /* out of space: next time the sign-in page shows first */ }
     keepUnsent(user.uid);                     // before sync.open, which replaces the record it compares with
     hideLoginScreen();
     renderAccount();
@@ -1359,7 +1370,7 @@
       if (store.uid === user.uid) oldArrived(rec?.journal);
     }, (e) => console.warn('Firestore load failed, using local data:', e));
 
-    renderActive();
+    renderActive(open);
   });
 
   let today = new Date();   // moved on by rollDay(), so a window left open logs to the right day
@@ -1491,9 +1502,10 @@
     return el ? el.id.replace('view-', '') : 't13';
   }
 
-  function renderActive() {
+  // fromSync: the change came from the account, not from a tap here, so a field being typed in is left alone.
+  function renderActive(fromSync = false) {
     const v = activeView();
-    if (v === 't13')      t13(() => Thirteen.render());
+    if (v === 't13')      t13(() => Thirteen.render(fromSync));
     if (v === 'today')    renderToday();
     if (v === 'history')  renderCalendar();
     if (v === 'journal')  t13(() => Journal.show());
@@ -2165,7 +2177,8 @@
 
   // Coming back with the phone's Back button can restore this page mid-wait.
   window.addEventListener('pageshow', e => { if (e.persisted && !auth.currentUser) showLoginScreen(); });
-  loginWait(signInTried() ? 'Signing you in…' : 'Opening Patch…');
+  if (early) document.getElementById('loginScreen').style.display = 'none';
+  else { document.getElementById('loginScreen').style.display = 'flex'; loginWait(signInTried() ? 'Signing you in…' : 'Opening Patch…'); }
 
   function doSignOut() {
     if (unsubSnapshot) { unsubSnapshot(); unsubSnapshot = null; }
@@ -2175,7 +2188,7 @@
     t13(() => Thirteen.disconnectUser());
     sent.then(() => {
       if ((sync.waiting() || store.cards.waiting()) && !confirm('Some of your work has not reached your account yet. It stays on this device and is sent when you sign in here again. Sign out anyway?')) { location.reload(); return; }
-      sync.close(); signOut(auth);
+      localStorage.removeItem(IN); sync.close(); signOut(auth);
     });
   }
 
@@ -2556,7 +2569,23 @@
     if (vv) { const fit = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)), up = kb > 120; document.documentElement.style.setProperty('--kb', (up ? kb : 0) + 'px'); document.documentElement.classList.toggle('kbup', up); }; vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        // The app opens from the copy on this device. A newer one is fetched behind it, and is used from the next
+        // start, or now if you say so. Never by itself: a reload could take away what you are typing.
+        const offer = (w) => {
+          if (!w || !navigator.serviceWorker.controller) return;
+          toast('A new version of Patch is ready.', () => {
+            // A still newer one may have come since, or another window may have taken it already: then a reload is enough.
+            if (!reg.waiting) { location.reload(); return; }
+            navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+            reg.waiting.postMessage('use now');
+          }, 'Update');
+        };
+        offer(reg.waiting);
+        reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
+        let asked = Date.now();       // a window left open for days asks too, once an hour at most
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - asked > 3600000) { asked = Date.now(); offer(reg.waiting); reg.update().catch(() => {}); } });
+      }).catch(() => {});
     }
   })();
 

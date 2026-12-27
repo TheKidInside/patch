@@ -184,3 +184,15 @@ test('after a failed save, opening another account trusts no old record of it', 
   s.stored(false); s.open('b', async () => {}); s.arrive(rec({ habits: [{ id: 'b1' }] }));
   assert.deepEqual(r.habits, [{ id: 'b1' }]); assert.equal(s.waiting(), false); s.close();
 });
+
+test('used before sign-in answers: what was changed is unsent, and goes on top of the cloud copy', async () => {
+  const m = new Map(), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  const habits = [{ id: 'a', name: 'A' }]; let here = { habits, logs: { d1: { habits: { a: 'full' }, jdi: 1 } } };
+  let cloud = { habits, logs: { d1: { habits: { a: 'full' }, jdi: 1 }, d2: { habits: { a: 'missed' }, jdi: 0 } } };
+  m.set('patch-sync-u', JSON.stringify({ base: JSON.parse(JSON.stringify(here)), dirty: false, last: null }));
+  const s = makeSync({ get: () => here, set: (r) => { here = r; }, store, wait: 1 });
+  s.open('u', null); here.logs.d3 = { habits: { a: 'full' }, jdi: 2 }; s.changed(); await s.push();
+  assert.ok(s.waiting(), 'kept as unsent'); assert.equal(JSON.parse(m.get('patch-sync-u')).dirty, true, 'also after the app is closed');
+  s.open('u', async (make) => { cloud = make(cloud); }); s.arrive(cloud); await s.push();
+  assert.equal(cloud.logs.d3.jdi, 2); assert.equal(cloud.logs.d2.habits.a, 'missed'); assert.equal(here.logs.d2.habits.a, 'missed'); assert.ok(!s.waiting()); s.close();
+});

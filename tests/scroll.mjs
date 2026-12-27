@@ -30,7 +30,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await new Promise((r) => setTimeout(r, 900));
   const scroller = (t) => (t === 'plan' ? '.t13-planmain' : '#view-t13');
-  for (const [tab, target] of [['line', '.t13-map'], ['dial', '.t13-dialbox svg'], ['squares', '.t13-graph'], ['plan', '.pg']]) {
+  for (const [tab, target] of [['home', '.t13-graph'], ['plan', '.pg']]) {
     await page.evaluate((t) => { if (t === 'plan') window.go('plan'); else document.querySelector(`#view-t13 [data-act="tab"][data-tab="${t}"]`).click(); document.getElementById('view-t13').scrollTop = 0; }, tab);
     const at = await page.evaluate((sel, box) => {
       const v = document.querySelector(box), el = v.querySelector(sel), r = el.getBoundingClientRect();

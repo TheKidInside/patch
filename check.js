@@ -165,7 +165,7 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
 
   const actions = {
     ckopen: () => { a = null; open('check'); },
-    ckhome: () => { a = null; open('line'); },
+    ckhome: () => { a = null; open('home'); },
     cknumbers: () => { a = null; open('numbers'); },
     ckedit: () => { a.step = 'ask'; a.small = false; a.asked = false; },
     ckstart: (el) => { set('s', { s: el.dataset.v === '1' }); a.auto = false; },

@@ -158,7 +158,7 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
       if (a) a.on = on;                       // stopped half way on Sunday, picked up later in the week
       open('week');
     },
-    wkhome: () => { if (a && (a.step === 'done' || !a.touched.size)) a = null; open('line'); },
+    wkhome: () => { if (a && (a.step === 'done' || !a.touched.size)) a = null; open('home'); },
     wkglad: (el) => set('glad', { glad: el.textContent }),
     wkleft: (el) => { a.touched.add('v'); a.tapped[el.dataset.id] = el.dataset.v; },
     wknext: () => { if (missing().length) return false; go('ahead', { quick: false }); open('week'); },

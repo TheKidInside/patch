@@ -1,6 +1,6 @@
 /* Thirteen views. Everything is scoped to #view-t13 so Patch's own screens are untouched. */
 #view-t13 { overflow: auto; touch-action: pan-x pan-y; }
-/* index.html stops every inner scroller passing its scroll on. Here the wheel over the map, squares or form must still move the page. */
+/* index.html stops every inner scroller passing its scroll on. Here the wheel over the squares or form must still move the page. */
 #view-t13 * { overscroll-behavior-y: auto; }
 #view-t13 .t13, #view-t13 > .t13-tabs { --bg: #fff; --fg: #111; --mut: #55585f; --line: #111; --edge: #c9ccd3; --soft: #f5f6f7; --done: #e3ecfd; --awaybg: #fff0c9; --accent: #0b4fd6; --onaccent: #fff; }
 .t13 { background: var(--bg); color: var(--fg); padding: 20px 28px 32px; display: flex; flex-direction: column; gap: 20px; min-height: 100%; box-sizing: border-box; }
@@ -102,6 +102,14 @@
 .t13-result i { position: absolute; top: -4px; width: 2px; height: 16px; margin-left: -1px; background: var(--fg); }
 .t13-score form { display: flex; gap: 8px; } .t13-score form input { flex: 1; width: 100%; }
 
+/* on the dark PC page the strongest green is the bright one, as in the squares */
+@media screen {
+  .t13-dark .t13-score.ok strong { color: #3fb950; }
+  .t13-dark .t13-weeks i, .t13-dark .t13-result { background: #30363d; }
+  .t13-dark .t13-weeks .hit { background: #39d353; } .t13-dark .t13-weeks .some { background: #006d32; } .t13-dark .t13-weeks .away { background: #4a3a12; }
+  .t13-dark .t13-weeks .later { background: transparent; box-shadow: inset 0 0 0 1px #30363d; }
+}
+
 /* tabs and header */
 #view-t13 .t13-tabs { display: flex; gap: 4px; }
 #view-t13 > .t13-tabs { padding: 12px 28px 0; background: #fff; color: #111; }
@@ -111,42 +119,6 @@
 .t13 .t13-head h2 { font-size: 24px; }
 .t13-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px; align-items: start; }
 .t13-three > div:last-child { display: flex; flex-direction: column; gap: 20px; }
-.t13-cols { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
-.t13-dialbox { flex: 999 1 480px; min-width: 0; text-align: center; }
-.t13-side { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
-
-/* line map */
-.t13-map { overflow-x: auto; }
-.t13-map svg { display: block; width: 100%; height: auto; }
-.t13-map .track, .t13-map .ridden { fill: none; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
-.t13-map .track { stroke: #d5d8de; }
-.t13-map .ridden { stroke: #0b4fd6; }
-.t13-map .stop { fill: #fff; }
-.t13-map .stn { fill: #fff; stroke: #111; }
-.t13-map .stn.on { fill: #111; }
-.t13-map text { text-anchor: middle; }
-.t13-map .stn-n { font-size: 17px; font-weight: 700; fill: #111; }
-.t13-map .stn-s { font-size: 15px; fill: #55585f; }
-.t13-map .pin { fill: #d7261e; }
-.t13-map .me { fill: #d7261e; stroke: #fff; stroke-width: 4; }
-.t13-map .pin-t { font-size: 17px; font-weight: 700; fill: #fff; }
-/* the drawing shrinks to fit, so its lettering grows to stay readable */
-@media (max-width: 1279px) {
-  .t13-map .stn-n, .t13-map .pin-t { font-size: 24px; }
-  .t13-map .stn-s { font-size: 22px; }
-}
-
-/* dial */
-.t13-dialbox svg { display: block; width: 100%; max-height: 78vh; height: auto; }
-.t13-dialbox .ticks path { stroke-width: 7; fill: none; }
-.t13-dialbox .arc { fill: none; stroke: #e6edf3; stroke-width: 4; }
-.t13-dialbox .gate { stroke: #e6edf3; stroke-width: 3; }
-.t13-dialbox .hand { stroke: #f2b134; stroke-width: 5; stroke-linecap: round; }
-.t13-dialbox text { text-anchor: middle; fill: #8b949e; font-size: 16px; font-weight: 700; }
-.t13-dialbox text.on { fill: #e6edf3; font-size: 22px; }
-.t13-dialbox text.count { fill: #e6edf3; font-size: 128px; }
-.t13-dialbox text.of { font-size: 22px; font-weight: 400; }
-.t13-dialbox text.pace { fill: #f2b134; font-size: 20px; }
 
 /* squares */
 .sq { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: #e6e8eb; flex: none; }
@@ -180,11 +152,6 @@
   .t13-lane > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px 6px; }
 }
 .t13-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px !important; font-size: 12px; color: var(--mut); }
-.t13-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-.t13-card { border: 1px solid var(--edge); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.t13 .t13-card h2 { font-size: 15px; overflow-wrap: anywhere; }
-.t13-card .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.t13-card .bar div { height: 8px; }
 
 /* setup */
 .t13-goalform { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; border-bottom: 1px solid var(--edge); padding-bottom: 14px; }
@@ -385,7 +352,10 @@
 .t13-linear .modes button[aria-pressed="true"] { background: #8f6400; color: #fff; }
 .t13-linear .cat { display: inline-flex; align-items: center; gap: 6px; }
 .t13-linear .cat.off { border-style: dashed; color: var(--mut); text-decoration: line-through; } .cat.off .mk { opacity: .4; }
-.t13-linear .cat.rt { margin-left: auto; border-color: transparent; color: var(--mut); text-decoration: underline; }
+.lcats .rt { margin-left: auto; } .t13-linear .cat.link { border-color: transparent; color: var(--mut); text-decoration: underline; }
+.lweek { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 8px 20px 0; font-size: 12px; } .lweek b { margin-right: 4px; }
+.t13 .lweek button { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; border: 0; border-radius: 0; padding: 0 8px 0 4px; font-weight: 600; text-align: left; } .t13 .lweek button:hover { background: var(--we); } .t13 .lweek small { font-size: 12px; font-weight: 400; }
+.ld .sm i { font-style: normal; font-size: 9px; line-height: 8px; }
 .lprint { display: none; }
 .lin-scroll { overflow-x: auto; padding: 6px 20px 0; }
 .lin-grid { min-width: 960px; border-bottom: 1px solid var(--line); }
@@ -421,7 +391,7 @@
 .lpanel:focus { outline: none; } .lpanel > * { flex: none; } .lpanel .pfoot { position: sticky; bottom: 0; z-index: 2; }
 .t13 .lclose { position: absolute; top: 8px; right: 10px; width: 44px; padding: 0; font-size: 20px; border: 0; }
 @media screen and (max-width: 1023px) {
-  .lhead, .lcats { padding: 10px 12px; } .lhead .tools { margin-left: 0; } .t13-linear .cat.rt { margin-left: 0; }
+  .lhead, .lcats { padding: 10px 12px; } .lhead .tools { margin-left: 0; } .lcats .rt { margin-left: 0; } .lweek { padding: 8px 12px 0; } .t13 .lweek button { min-height: 40px; }
   .t13-linear .lhead button, .t13-linear .lcats button { min-height: 44px; } .t13-linear .yr button { width: 44px; }
   .lin-scroll { padding: 6px 0 0 12px; } .t13 .some button { min-height: 32px; } .lpanel { top: 12px; right: 12px; width: calc(100vw - 24px); max-height: calc(100dvh - 100px); }
 }
@@ -429,13 +399,13 @@
 /* paper: the squares sheet for the wall */
 @media print {
   @page { size: A4 landscape; margin: 10mm; }
-  .bottom-nav, .header, .t13-tabs, .t13-three, .t13-sync, .t13-restart { display: none !important; }
+  .bottom-nav, .header, .t13-tabs, .t13-three, .t13-sync, .t13-restart, .t13-squares .t13-chain, .t13-squares .t13-checkcard, .t13-board button, .t13-board form { display: none !important; }
   html, body, #app, .main-col, #view-t13 { height: auto !important; overflow: visible !important; }
   /* paper is narrow enough to pick up the phone shell, so undo its width and colour */
   html, body { max-width: none !important; margin: 0 !important; display: block !important; background: #fff !important; }
   #view-t13 .t13-dark { --bg: #fff; --fg: #111; --mut: #444; --edge: #999; --line: #ddd; padding: 0; }
   .t13-dark .sq.miss, .t13-dark .sq.later, .t13-dark .sq.away { background: #fff !important; box-shadow: inset 0 0 0 1px #777 !important; }
-  .t13 .sq { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .t13 .sq, .t13-board { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .t13-graph { border: 0; padding: 0; overflow: visible; zoom: .8; }
   /* the plan is its own upright page */
   .t13-planv { page: plan; padding: 0 !important; min-height: 0 !important; }
@@ -458,7 +428,9 @@
   /* the linear year is one sideways page */
   #view-t13 > .t13.t13-linear { page: levels; display: block !important; padding: 0 !important; min-height: 0 !important; }
   .t13-lin { width: 277mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .t13-lin .lprint { display: block; font-size: 13pt; margin-bottom: 1mm; } .lin-scroll { overflow: visible; padding: 0; } .lin-grid { min-width: 0; display: flex; flex-direction: column; height: 180mm; }
+  /* four to a line exactly, as linearSheet() counts them; a long name is cut, never wrapped */
+  .lweek { display: grid; grid-template-columns: 17mm repeat(4, minmax(0, 1fr)); padding: 0 0 1mm; gap: 0 3mm; font-size: 8pt; } .lweek b { grid-row: 1 / span 40; } .t13 .lweek button { min-width: 0; min-height: 0; height: 5mm; padding: 0; overflow: hidden; } .t13 .lweek button :is(svg, small) { flex: none; } .t13 .lweek button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .t13 .lweek small { font-size: 7.5pt; }
+  .t13-lin .lprint { display: block; font-size: 13pt; margin-bottom: 1mm; } .lin-scroll { overflow: visible; padding: 0; } .lin-grid { min-width: 0; display: flex; flex-direction: column; height: calc(180mm - var(--strip)); }
   .lm { grid-template-columns: 11mm repeat(var(--cols), minmax(0, 1fr)) 27mm; min-height: 0; flex: 1 0 auto; break-inside: avoid; } .lm.heads { flex: none; } .ld.now b { box-shadow: none; }
   .lm, .lm.routine { grid-template-rows: calc(4.4mm * var(--k)) repeat(var(--lanes), calc(3.4mm * var(--k))) minmax(calc(.6mm * var(--k)), 1fr); }
   .lm.routine { grid-template-rows: calc(7mm * var(--k)) repeat(var(--lanes), calc(3.4mm * var(--k))) minmax(calc(.6mm * var(--k)), 1fr); }

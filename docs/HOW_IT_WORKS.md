@@ -189,8 +189,8 @@ per-item docs unless the data outgrows it.
 `index.html` only mounts it, hands it the signed-in user, and adds it to backup/restore.
 
 **What it shows:** up to four 13-week goals. A day holds one must-do and two "if there is room"
-items; a finished item tied to a goal is one step. Phone opens on Today. PC opens on The line,
-with Dial, Squares and Goals.
+items; a finished item tied to a goal is one step. Phone opens on Today. PC opens on Squares,
+which also holds the scoreboard and the week's tactics; Goals is the other tab.
 
 **Plan (PC tab):** 13 weeks by 7 days, Sunday to Saturday, printed on one A4 page. Entries live in
 `duties`, with optional `kind`, `repeat`, `until`, `end`, `time` and `prep`. Think of a repeat as a
@@ -256,7 +256,7 @@ Think of a ruler for each month, laid one under the other: day 1 is always at th
 
 - **Worked out:** `linearYear(state, year, off)` in `thirteen-core.js` cuts anything that runs past the end of a month, decides where each name fits (in the line, right of it, or left of it near the edge) and gives it a line of its own, so names never overlap.
 - **By day name:** each month slides right by the weekday of its 1st (`shift`), across 37 columns instead of 31, so weekends line up. This is the default; the choice is kept on the device.
-- **Left out on purpose:** weekly repeats, preparation and the month-end reports. They come back as small marks with one button; that choice is kept on the device, not in the record.
+- **Small marks:** weekly repeats sit as small marks under their days and are named once in the Every week row. Preparation and the month-end reports are left out until asked for. Both switches are kept on the device, not in the record.
 - **Saved:** one new map, `someday`: `{ m: 'YYYY-MM', t, area }`. Giving one a date makes a normal entry and removes the Sometime line only once that entry is saved.
 - **The form:** the same Plan form, floating over the page (`panelOpen`), so the year keeps the full width.
 

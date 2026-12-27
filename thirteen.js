@@ -1,4 +1,4 @@
-// Thirteen: the 13-week views. Phone opens on Today; PC opens on The line, with Dial and Squares.
+// Thirteen: the 13-week views. Phone opens on Today; PC opens on Squares.
 // Saved apart from Patch's own record: localStorage 'thirteen-<uid>' and users/{uid}/thirteen/state.
 import * as T from './thirteen-core.js';
 import { openHelp } from './help.js';
@@ -11,8 +11,8 @@ let state = T.emptyState();
 let cloud = null;            // { ref, db, runTransaction, unsub }
 let storeKey = 'thirteen';
 let syncNote = 'Saved on this device only until you are signed in.';
-let tab = 'line';            // PC: line | dial | squares | plan | setup. Phone: line shows Today. Both: check | start | numbers (check.js), week (week.js), reset.
-let origin = 'line';         // where closing a check or a reset leads back to: line or reset
+let tab = 'home';            // home | plan | setup. Home is Squares on PC and Today on the phone. Both: check | start | numbers (check.js), week (week.js), reset.
+let origin = 'home';         // where closing a check or a reset leads back to: home or reset
 let selected = null;         // day key; null follows today
 let shownToday = '';
 let shownPhase = '';
@@ -30,10 +30,10 @@ let lastId = 0;
 const newId = () => (lastId = Math.max(Date.now(), lastId + 1)).toString(36) + Math.random().toString(36).slice(2, 6);
 
 const FULL = ['check', 'start', 'numbers', 'week'];
-// 'line' means "done here": back to where it was opened from.
+// 'home' means "done here": back to where it was opened from.
 function openScreen(name) {
-  if (!FULL.includes(tab)) origin = tab === 'reset' ? 'reset' : 'line';
-  tab = name === 'line' ? origin : name; selected = null; toTop = true;
+  if (!FULL.includes(tab)) origin = tab === 'reset' ? 'reset' : 'home';
+  tab = name === 'home' ? origin : name; selected = null; toTop = true;
 }
 // The nightly check draws its own screens; the data, saving and redraws stay here.
 const check = createCheck({ state: () => state, save, render, open: openScreen, tab: () => tab, root: () => root, nudge, newId: () => newId(), drafts, todayKey, esc, fmt });
@@ -272,35 +272,6 @@ function phoneHome(p, today) {
   </div>`;
 }
 
-// ── PC: The line ──
-function lineMap(p) {
-  const X = [100, 360, 620, 880, 1140];
-  const P = [...X.map((x) => [x, 80]), ...[...X].reverse().map((x) => [x, 215]), ...X.slice(1).map((x) => [x, 350])];
-  const at = (q) => {
-    const i = Math.min(12, Math.floor(q)), t = q - i, a = P[i], b = P[i + 1];
-    if (a[1] === b[1]) return { x: a[0] + (b[0] - a[0]) * t, y: a[1] };
-    const right = a[0] > 640, r = (b[1] - a[1]) / 2, arc = Math.PI * r, run = Math.abs(b[0] - a[0]), d = t * (arc + run);
-    if (d <= arc) { const th = d / r; return { x: a[0] + (right ? 1 : -1) * Math.sin(th) * r, y: a[1] + r - Math.cos(th) * r }; }
-    return { x: a[0] + (b[0] > a[0] ? 1 : -1) * (d - arc), y: b[1] };
-  };
-  const path = (to) => { let o = ''; const N = Math.ceil(to * 40); for (let k = 0; k <= N; k++) { const c = at(N ? (to * k) / N : 0); o += (k ? ' L' : 'M') + c.x.toFixed(1) + ' ' + c.y.toFixed(1); } return o; };
-  const q = p.station, me = at(q);
-  const stations = P.map(([x, y], i) => {
-    const gate = i === 4 || i === 8 || i === 13;
-    const last = i ? T.addDays(state.settings.start, i * 7 - 1) : state.settings.start;
-    const away = i && Array.from({ length: 7 }, (_, k) => T.isAway(state, T.addDays(last, -k))).some(Boolean);
-    const sub = gate || !i ? fmt(last, { day: 'numeric', month: 'short' }) : away ? 'Vacation' : '';
-    return `<circle cx="${x}" cy="${y}" r="${gate ? 19 : 13}" class="stn${i <= q && p.target ? ' on' : ''}" stroke-width="${gate ? 8 : 4}"></circle>
-      <text x="${x}" y="${y + 42}" class="stn-n">${i || 'Start'}</text><text x="${x}" y="${y + 61}" class="stn-s">${sub}</text>`;
-  }).join('');
-  const per = p.target / T.WEEKS;
-  const stops = per > 1 && p.target <= 104 ? Array.from({ length: p.target - 1 }, (_, k) => (k + 1) / per).filter((v) => Math.abs(v - Math.round(v)) > 0.01).map((v) => { const c = at(v); return `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" class="stop"></circle>`; }).join('') : '';
-  return `<svg viewBox="0 0 1280 430" role="img" aria-label="${p.done} of ${p.target} steps along 13 weekly stations">
-    <path d="${path(13)}" class="track"></path>${q > 0 ? `<path d="${path(q)}" class="ridden"></path>` : ''}${stops}${stations}
-    <path d="M${me.x} ${me.y - 18} l-9 -12 h-27 v-28 h72 v28 h-27 Z" class="pin"></path><circle cx="${me.x}" cy="${me.y}" r="11" class="me"></circle>
-    <text x="${me.x}" y="${me.y - 38}" class="pin-t">You</text></svg>`;
-}
-
 function weekRows(today, sel) {
   const sunday = T.weekStart(sel), duty = T.duties(state);
   const rows = Array.from({ length: 7 }, (_, k) => {
@@ -314,29 +285,6 @@ function weekRows(today, sel) {
     <h2>${i >= 0 && i < T.DAYS ? `Week ${Math.floor(i / 7) + 1}, ` : ''}${fmt(sunday, { day: 'numeric', month: 'long' })} to ${fmt(T.addDays(sunday, 6), { day: 'numeric', month: 'long' })}</h2>
     <span><button type="button" data-act="week" data-n="-7" data-k="prev" aria-label="Previous week">‹</button><button type="button" data-act="week" data-n="7" data-k="next" aria-label="Next week">›</button></span>
   </div>${rows}</section>`;
-}
-
-// ── PC: The dial ──
-function dialMap(p, today, sel) {
-  const xy = (deg, r) => { const a = ((deg - 90) * Math.PI) / 180; return (400 + Math.cos(a) * r).toFixed(1) + ' ' + (400 + Math.sin(a) * r).toFixed(1); };
-  const step = 360 / T.DAYS;
-  let ticks = '';
-  p.goals.forEach((g, ring) => {
-    const r = 340 - ring * 24;
-    for (let i = 0; i < T.DAYS; i++) {
-      const key = T.keyAt(state, i), lit = T.stepsOn(state, key, g.id);
-      const color = lit ? g.color : T.isAway(state, key) ? '#6B5322' : key > today ? '#262A31' : '#3B404A';
-      ticks += `<path d="M${xy((i + 0.5) * step, r)} L${xy((i + 0.5) * step, r - 18)}" stroke="${color}"></path>`;
-    }
-  });
-  const sw = Math.floor(T.dayIndex(state, sel) / 7);
-  const weeks = Array.from({ length: 13 }, (_, w) => { const [x, y] = xy((w * 7 + 3.5) * step, 366).split(' '); return `<text x="${x}" y="${+y + 6}" class="${w === sw ? 'on' : ''}">${w + 1}</text>`; }).join('');
-  const arc = sw >= 0 && sw < 13 ? `<path d="M${xy(sw * 7 * step + 0.8, 350)} A350 350 0 0 1 ${xy((sw + 1) * 7 * step - 0.8, 350)}" class="arc"></path>` : '';
-  const hand = p.index >= 0 && p.index < T.DAYS ? `<path d="M${xy((p.index + 0.5) * step, 208)} L${xy((p.index + 0.5) * step, 244)}" class="hand"></path>` : '';
-  const gates = [28, 56, 91].map((d) => `<path d="M${xy(d * step, 244)} L${xy(d * step, 346)}" class="gate"></path>`).join('');
-  return `<svg viewBox="0 0 800 800" role="img" aria-label="${p.done} of ${p.target} steps over 91 days">
-    <g class="ticks">${ticks}</g>${arc}${gates}${hand}<g class="weeks">${weeks}</g>
-    <text x="400" y="392" class="count">${p.done}</text><text x="400" y="434" class="of">of ${p.target} steps</text><text x="400" y="480" class="pace">${T.paceText(p)}</text></svg>`;
 }
 
 // ── PC: Squares ──
@@ -354,13 +302,8 @@ function squares(p, today, sel) {
   const months = Array.from({ length: 13 }, (_, w) => { const m = fmt(T.keyAt(state, w * 7), { month: 'short' }); return `<span>${w === 0 || m !== fmt(T.keyAt(state, (w - 1) * 7), { month: 'short' }) ? m : ''}</span>`; }).join('');
   const lanes = p.goals.map((g, n) => lane(g.name, `${T.stepsFor(state, g.id, today)}/${g.total}`, (key) => squareColor(T.stepsOn(state, key, g.id), key, today), n)).join('')
     + lane('Duties', '', (key) => (byDate.has(key) ? 'duty' : squareColor(0, key, today)), p.goals.length);
-  const cards = p.goals.map((g) => {
-    const n = T.stepsFor(state, g.id, today);
-    return `<section class="t13-card"><div class="t13-between"><small>${esc(g.name)}</small><small>${n} of ${g.total} steps</small></div><h2>${esc(g.title)}</h2><div class="bar"><div style="width:${Math.min(100, Math.round((n / g.total) * 100))}%;background:${g.color}"></div></div></section>`;
-  }).join('');
   return `<section class="t13-graph"><p class="t13-wrapnote">Top row: weeks 1 to 7. Bottom row: weeks 8 to 13.</p><div class="t13-months"><span></span><div>${months}</div></div>${lanes}
-    <p class="t13-key"><i class="sq miss"></i>Nothing moved <i class="sq one"></i>One step <i class="sq two"></i>Two or more <i class="sq duty"></i>Duty <i class="sq away"></i>Vacation</p></section>
-    <div class="t13-cards">${cards}</div>`;
+    <p class="t13-key"><i class="sq miss"></i>Nothing moved <i class="sq one"></i>One step <i class="sq two"></i>Two or more <i class="sq duty"></i>Duty <i class="sq away"></i>Vacation</p></section>`;
 }
 
 // The phone has no day picker, so its rows are plain text.
@@ -395,7 +338,7 @@ function setupView() {
   </form>`;
   const mine = Object.entries(state.duties).filter(([, d]) => !d.gone).sort((a, b) => (a[1].date < b[1].date ? -1 : 1));
   return `<div class="t13 t13-light t13-setup">
-    <div class="t13-between"><h2>Goals and dates</h2><button type="button" class="t13-btn" data-act="tab" data-tab="line">Back</button></div>
+    <div class="t13-between"><h2>Goals and dates</h2><button type="button" class="t13-btn" data-act="tab" data-tab="home">Back</button></div>
     <p class="t13-muted">Up to ${T.MAX_GOALS} goals for 13 weeks. Each finished task you tie to a goal moves it one step.</p>
     <form data-form="year" class="t13-goalform">
       <label class="wide">Your aim for ${T.cycleYear(state)}, in one line<input type="text" name="t" value="${esc(state.years[T.cycleYear(state)]?.t)}" data-k="year" placeholder="Strong, present and ahead of month-end" maxlength="140"></label>
@@ -551,6 +494,10 @@ const ROUTINE_KEY = 'thirteen-routine';
 const BYDAY_KEY = 'thirteen-byday';
 // Day names unless this device was switched to dates: Baker's weeks run Sunday to Saturday.
 const byName = () => { try { return localStorage.getItem(BYDAY_KEY) !== '0'; } catch { return true; } };
+// Weekly repeats show unless switched off; preparation and the month-end reports only when asked for.
+const WEEKLY_KEY = 'thirteen-weekly';
+const showWeekly = () => { try { return localStorage.getItem(WEEKLY_KEY) !== '0'; } catch { return true; } };
+const isWeekly = (x) => !!x.id && x.kind !== 'prep';
 const showRoutine = () => { try { return localStorage.getItem(ROUTINE_KEY) === '1'; } catch { return false; } };
 
 function linearSeg(x, shift, m) {
@@ -560,7 +507,7 @@ function linearSeg(x, shift, m) {
   return `<button type="button" class="ls ${run ? 'run' : 'one'} n-${x.name || 'off'}${x.head ? ' head' : ' cont'}${x.tail ? ' tail' : ''}${x.room === undefined ? '' : ' cut'}" style="grid-column:${x.a + shift + 1}/${x.b + shift + 2};grid-row:${x.lane + 2};--n:${x.b - x.a + 1};${x.room === undefined ? '' : `--room:${x.room};`}${lineStyle(x.area)}" data-k="ls-${esc(x.id)}-${x.orig}-${m}" data-act="planopen" data-id="${esc(x.id)}" data-day="${x.orig}" title="${tip}" aria-label="${tip}">${bar}</button>`;
 }
 function linearSheet(today) {
-  const year = +T.cycleYear(state) + yearN, routine = showRoutine() && !blankPaper;
+  const year = +T.cycleYear(state) + yearN, weekly = showWeekly() && !blankPaper, prep = showRoutine() && !blankPaper, routine = weekly || prep;
   const months = T.linearYear(blankPaper ? T.emptyState() : state, year, [...areasOff], byName()), cols = T.yearCols(byName());
   // Paper: one A4 page however full the year is. Heights in mm, and everything shrinks together when they add up to more.
   const tall = months.reduce((sum, mo) => sum + Math.max(4.4 + (routine ? 2.6 : 0) + 3.4 * Math.max(1, mo.lanes) + .6, 1.4 + 4 * mo.some.length), 0);
@@ -570,13 +517,17 @@ function linearSheet(today) {
     const cells = Array.from({ length: cols }, (_, c) => {
       const i = c - mo.shift;
       if (i < 0 || i >= mo.days) return `<div class="ld nil" style="grid-column:${c + 2}"></div>`;
-      const key = `${mo.m}-${String(i + 1).padStart(2, '0')}`, small = routine ? mo.small[i + 1] || [] : [];
-      return `<button type="button" tabindex="${key === tabDay ? 0 : -1}" data-k="ld-${key}" class="ld${T.dateOf(key).getDay() % 6 ? '' : ' we'}${!blankPaper && key === today ? ' now' : ''}${panelOpen && !some && entry.date === key ? ' picked' : ''}" style="grid-column:${c + 2}" data-act="planday" data-day="${key}" aria-label="${fmt(key, { weekday: 'long', day: 'numeric', month: 'long' })}"${small.length ? ` title="${esc(small.map((x) => x.title).join(', '))}"` : ''}><b>${i + 1}</b>${small.length ? `<span class="sm">${small.slice(0, 3).map((x) => markSvg(x.area)).join('')}</span>` : ''}</button>`;
+      const key = `${mo.m}-${String(i + 1).padStart(2, '0')}`, small = (mo.small[i + 1] || []).filter((x) => (isWeekly(x) ? weekly : prep));
+      return `<button type="button" tabindex="${key === tabDay ? 0 : -1}" data-k="ld-${key}" class="ld${T.dateOf(key).getDay() % 6 ? '' : ' we'}${!blankPaper && key === today ? ' now' : ''}${panelOpen && !some && entry.date === key ? ' picked' : ''}" style="grid-column:${c + 2}" data-act="planday" data-day="${key}" aria-label="${fmt(key, { weekday: 'long', day: 'numeric', month: 'long' })}"${small.length ? ` title="${esc(small.map((x) => x.title).join(', '))}"` : ''}><b>${i + 1}</b>${small.length ? `<span class="sm">${small.slice(0, 3).map((x) => markSvg(x.area)).join('')}${small.length > 3 ? '<i>+</i>' : ''}</span>` : ''}</button>`;
     }).join('');
     const side = blankPaper ? '' : `${mo.some.map((x) => `<button type="button" class="sch${x.off ? ' off' : ''}" data-k="so-${esc(x.id)}" data-act="someopen" data-id="${esc(x.id)}" title="${esc(x.t)}">${markSvg(x.area)}<span>${esc(x.t)}</span></button>`).join('')}<button type="button" class="add t13-noprint" data-act="someadd" data-m="${mo.m}" data-k="some-${mo.m}" aria-label="Add something for sometime in ${long}">+ Sometime</button>`;
     return `<div class="lm${routine ? ' routine' : ''}" style="--lanes:${Math.max(1, mo.lanes)}"><h3 class="lmn">${name}</h3>${cells}${mo.segs.map((x) => linearSeg(x, mo.shift, mo.m)).join('')}<div class="some">${side}</div></div>`;
   }).join('');
-  return `<section class="t13-lin" aria-label="The year ${year}">${markDefs()}<h2 class="lprint">${year}</h2><div class="lin-scroll"><div class="lin-grid${byName() ? ' byday' : ''}" style="--cols:${cols};--k:${Math.min(1, 172 / tall).toFixed(3)}"><div class="lm heads">${byName() ? Array.from({ length: cols }, (_, c) => `<span class="wd${c % 7 % 6 ? '' : ' we'}" style="grid-column:${c + 2}">${T.WEEKDAYS[c % 7]}</span>`).join('') : ''}<span class="sl">Sometime</span></div>${rows}</div></div></section>`;
+  // The marks are too small for names, so each weekly repeat is named once, above the months.
+  const ids = new Set(months.flatMap((mo) => Object.values(mo.small).flat().filter(isWeekly).map((x) => x.id)));
+  const names = weekly && ids.size ? `<div class="lweek" aria-label="Weekly repeats"><b>Every week</b>${[...ids].map((id) => { const d = state.duties[id]; return `<button type="button" data-act="planopen" data-id="${esc(id)}" data-k="lw-${esc(id)}">${markSvg(d.area)}<span>${esc(d.title)}</span><small>${howOften(d).replace(/^Every (?=(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\b)/, '')}</small></button>`; }).join('')}</div>` : '';
+  const strip = names ? 5 * Math.ceil(ids.size / 4) + 2 : 0;      // mm of paper the names take, four to a line at most
+  return `<section class="t13-lin" aria-label="The year ${year}">${markDefs()}<h2 class="lprint">${year}</h2>${names}<div class="lin-scroll"><div class="lin-grid${byName() ? ' byday' : ''}" style="--cols:${cols};--strip:${strip}mm;--k:${Math.min(1, (172 - strip) / tall).toFixed(3)}"><div class="lm heads">${byName() ? Array.from({ length: cols }, (_, c) => `<span class="wd${c % 7 % 6 ? '' : ' we'}" style="grid-column:${c + 2}">${T.WEEKDAYS[c % 7]}</span>`).join('') : ''}<span class="sl">Sometime</span></div>${rows}</div></div></section>`;
 }
 function someForm() {
   const months = Array.from({ length: 12 }, (_, i) => `${some.m.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`);
@@ -599,7 +550,7 @@ function linearView(today, sync) {
     <span class="tools"><button type="button" data-act="lineadd" data-k="lineadd">Add a date</button><button type="button" data-act="print" data-k="pprint">Print</button><button type="button" data-act="printblank" data-k="pblank">Print blank</button>${helpButton}</span></header>`;
   const cats = `<div class="lcats t13-noprint" role="group" aria-label="Show or hide an area"><span>Areas</span>${Object.entries(T.AREAS).map(([k, a]) => cat(k, a.name)).join('')}${cat('none', 'No area')}
     <span class="arr" role="group" aria-label="Arrange the days">${[['0', 'By date'], ['1', 'By day name']].map(([v, label]) => `<button type="button" data-act="arrange" data-v="${v}" data-k="arr-${v}" aria-pressed="${byName() === (v === '1')}">${label}</button>`).join('')}</span>
-    <button type="button" class="cat rt" data-act="routine" data-k="routine" aria-pressed="${showRoutine()}">${showRoutine() ? 'Hide' : 'Show'} weekly repeats and preparation</button></div>`;
+    <span class="rt"><button type="button" class="cat link" data-act="weekly" data-k="weekly" aria-pressed="${showWeekly()}">${showWeekly() ? 'Hide' : 'Show'} weekly repeats</button><button type="button" class="cat link" data-act="routine" data-k="routine" aria-pressed="${showRoutine()}">${showRoutine() ? 'Hide' : 'Show'} preparation and reports</button></span></div>`;
   const panel = panelOpen ? `<aside class="t13-side2 lpanel t13-noprint" tabindex="-1" aria-label="Add or change"><button type="button" class="lclose" data-act="panelclose" aria-label="Close">×</button>${some ? someForm() : planForm(today) + dayList()}</aside>` : '';
   return `<div class="t13 t13-light t13-linear">${head}${cats}${linearSheet(today)}${sync}${panel}</div>`;
 }
@@ -748,23 +699,15 @@ function resetView() {
 // ── PC shell ──
 function deskHome(p, today, sel) {
   if (tab === 'plan') return planView(today);
-  const nav = `<nav class="t13-tabs" aria-label="13-week views">${[['line', 'Line'], ['dial', 'Dial'], ['squares', 'Squares'], ['setup', 'Goals']].map(([k, label]) =>
-    `<button type="button" data-act="tab" data-tab="${k}" data-k="tab-${k}"${k === tab ? ' aria-current="page"' : ''}>${label}</button>`).join('')}${tab === 'squares' ? '<button type="button" data-act="print">Print</button>' : ''}${helpButton}</nav>`;
+  const nav = `<nav class="t13-tabs" aria-label="13-week views">${[['home', 'Squares'], ['setup', 'Goals']].map(([k, label]) =>
+    `<button type="button" data-act="tab" data-tab="${k}" data-k="tab-${k}"${k === tab ? ' aria-current="page"' : ''}>${label}</button>`).join('')}${tab === 'home' ? '<button type="button" data-act="print">Print</button>' : ''}${helpButton}</nav>`;
   if (tab === 'setup') return nav + setupView();
 
   const empty = p.goals.length ? '' : '<p class="t13-restart"><b>No goals yet.</b> <button type="button" class="t13-btn" data-act="tab" data-tab="setup">Add your goals</button></p>';
   const head = `<header class="t13-head"><h2>13 weeks to ${fmt(T.addDays(state.settings.start, T.DAYS - 1), { day: 'numeric', month: 'long' })}</h2>
     <p>${p.done} of ${p.target} steps done. ${T.paceText(p)}.</p>${nav}</header>`;
   const foot = `<p class="t13-sync">${esc(syncNote)}</p>`;
-  if (tab === 'dial') {
-    return `<div class="t13 t13-dark t13-dial">${head}${empty}${restartNote(today)}<div class="t13-cols">
-      <div class="t13-dialbox">${dialMap(p, today, sel)}<p class="t13-muted">One ring per goal, outside in: ${p.goals.map((g) => `<span style="color:${g.color}">${esc(g.name)}</span>`).join(', ')}</p></div>
-      <div class="t13-side">${checkCard(true)}${dayCard(sel)}${checkCard(false)}${weekRows(today, sel)}${parkedBlock()}</div></div>${foot}</div>`;
-  }
-  if (tab === 'squares') {
-    return `<div class="t13 t13-dark t13-squares">${head}${empty}${restartNote(today)}${checkCard(true)}${checkCard(false)}${squares(p, today, sel)}<div class="t13-three">${dayCard(sel)}${weekRows(today, sel)}<div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
-  }
-  return `<div class="t13 t13-light t13-linev">${head}${empty}${restartNote(today)}${chain(p, today)}${checkCard(true)}${checkCard(false)}<div class="t13-map">${lineMap(p)}</div>${scoreboard(p, today)}
+  return `<div class="t13 t13-dark t13-squares">${head}${empty}${restartNote(today)}${chain(p, today)}${checkCard(true)}${checkCard(false)}${squares(p, today, sel)}${scoreboard(p, today)}
     <div class="t13-three">${dayCard(sel, true)}<div class="t13-col">${tacticsBlock(today, sel)}${weekRows(today, sel)}</div><div>${comingUp(today)}${parkedBlock()}</div></div>${foot}</div>`;
 }
 
@@ -907,6 +850,7 @@ const ACTIONS = {
   lineadd: (el) => { if (entry.id || entry.some) entry = blankEntry(''); return openPanel(el); },
   panelclose: () => { panelOpen = false; some = null; if (entry.id || entry.some) entry = null; },
   areaoff: (el) => { const k = el.dataset.area; if (!areasOff.delete(k)) areasOff.add(k); },
+  weekly: () => { try { localStorage.setItem(WEEKLY_KEY, showWeekly() ? '0' : '1'); } catch { /* it just shows again next time */ } },
   routine: () => { try { localStorage.setItem(ROUTINE_KEY, showRoutine() ? '0' : '1'); } catch { /* it just shows again next time */ } },
   arrange: (el) => { try { localStorage.setItem(BYDAY_KEY, el.dataset.v); } catch { /* back to day names next time */ } },
   someadd: (el) => { dropLink(); some = { id: '', m: el.dataset.m, t: '', area: '' }; return openPanel(el, true); },
@@ -1013,7 +957,7 @@ const FORMS = {
 
 // The 13 weeks button in the menu always leads home, never back into Goals and dates.
 export function home() {
-  if (['setup', 'plan', 'check', 'start', 'numbers', 'week', 'reset'].includes(tab)) { tab = 'line'; toTop = true; }
+  if (['setup', 'plan', 'check', 'start', 'numbers', 'week', 'reset'].includes(tab)) { tab = 'home'; toTop = true; }
   render();
 }
 // So does Reset.

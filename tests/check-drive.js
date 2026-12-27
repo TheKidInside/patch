@@ -129,7 +129,7 @@ export async function run(h) {
 
   act('ckgo'); act('ckhome'); window.__addDays(3 / 1440); await sleep(1300);
   check('home stops saying Back to the timer when time is up', /Started ✓/.test(text()) && !/Back to the timer/.test(text()));
-  if (!phone) { press('[data-tab="dial"]'); check('the dial has a way in', !!$('.t13-checkcard')); press('[data-tab="squares"]'); check('the squares have a way in', !!$('.t13-checkcard')); window.go('t13'); press('[data-tab="line"]'); }
+  if (!phone) { press('[data-tab="home"]'); check('the squares have a way in', !!$('.t13-checkcard')); window.go('t13'); }
 
   // nothing planned
   const e = JSON.parse(JSON.stringify(saved())); e.days[N].items[0] = { t: '', g: '', done: false, u: Date.now() + 5 }; put(e); await settle();

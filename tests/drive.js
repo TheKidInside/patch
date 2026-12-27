@@ -34,10 +34,10 @@ async function run(mode) {
   await seed();
   check('four goals saved', Object.keys(saved()?.goals || {}).length === 4);
   check('a fifth goal has no form', view().querySelectorAll('form[data-form="goal"]').length === 4);
-  press('[data-act="tab"][data-tab="line"]');
-  if (mode === 'phone') check('phone shows Today, not the map', !!$('.t13-phone') && !$('.t13-map'));
+  press('[data-act="tab"][data-tab="home"]');
+  if (mode === 'phone') check('phone shows Today, not the map', !!$('.t13-phone') && !$('.t13-graph'));
   if (mode === 'phone') check('phone lists what is coming up', /Coming up/.test(text()) && /Draft report/.test(text()));
-  else check('PC shows The line', !!$('.t13-map svg'));
+  else check('PC opens on Squares, with no Line or Dial', !!$('.t13-graph') && !!$('.t13-chain') && !!$('.t13-board') && !!$('.t13-tactics') && [...view().querySelectorAll('.t13-tabs [data-act="tab"]')].map((b) => b.textContent).join() === 'Squares,Goals');
 
   type($('[data-k="text-0"]'), 'Send the trend page');
   choose($('[data-k="goal-0"]'), goalId('Work'));
@@ -76,7 +76,7 @@ async function run(mode) {
   const fam = () => saved().goals[goalId('Family')];
   check('driver and measure saved', fam().drive === 'Full workout' && fam().per === 3 && fam().from === 98 && fam().to === 94, JSON.stringify(fam()));
   check('a goal without extras stays plain', !('drive' in saved().goals[goalId('Work')]) && !('from' in saved().goals[goalId('Work')]));
-  press('[data-act="tab"][data-tab="line"]');
+  press('[data-act="tab"][data-tab="home"]');
   const card = () => $(`[data-k="dr-${goalId('Family')}"]`).closest('.t13-score').textContent;
   check('behind before anything is logged', /0 of 3/.test(card()) && /1 to catch up/.test(card()) && /For the family/.test(card()) && /one set at lunch/.test(card()), card());
   press(`[data-k="dr-${goalId('Family')}"]`); await settle();
@@ -100,7 +100,7 @@ async function run(mode) {
   choose($('[data-k="at-0"]'), '06:30'); await settle();
   check('must-do has a time and says what it moves', saved().days['2027-01-21'].items[0].at === '06:30' && /Moves Work: Trend pages/.test(text()));
   check('no typed markup became real', !view().querySelector('b b, .t13-tactics i'));
-  if (mode === 'desk') { press('[data-act="tab"][data-tab="line"]'); check('the strip joins year to day', /Strong <b>and<\/b> present.*Work, Build, Ministry, Family.*Week 3, Push.*1 of 2 tactics done.*Today.*Send the trend page/.test($('.t13-chain').textContent.replace(/\s+/g, ' ')), $('.t13-chain').textContent); }
+  if (mode === 'desk') { press('[data-act="tab"][data-tab="home"]'); check('the strip joins year to day', /Strong <b>and<\/b> present.*Work, Build, Ministry, Family.*Week 3, Push.*1 of 2 tactics done.*Today.*Send the trend page/.test($('.t13-chain').textContent.replace(/\s+/g, ' ')), $('.t13-chain').textContent); }
   if (mode === 'phone') for (const w of [320, 375, 414]) {
     view().style.maxWidth = w + 'px'; await sleep(60);
     const box = $('[data-k="goal-0"]').getBoundingClientRect(), edge = $('.t13-day').getBoundingClientRect();
@@ -112,17 +112,15 @@ async function run(mode) {
   part().open = true; await sleep(60);
   window.__remote('users/test/thirteen/state', JSON.parse(JSON.stringify(saved()))); await sleep(60);
   check('an opened section stays open through a sync', part().open);
-  press('[data-act="tab"][data-tab="line"]');
+  press('[data-act="tab"][data-tab="home"]');
   $(`[data-k="dr-${goalId('Family')}"]`).focus(); $(`[data-k="du-${goalId('Family')}"]`).focus(); press(`[data-k="du-${goalId('Family')}"]`);
   check('focus stays on the card when minus reaches zero', document.activeElement?.dataset.k === 'dr-' + goalId('Family'), document.activeElement?.outerHTML.slice(0, 80));
   check('nothing runs off the side', view().scrollWidth <= view().clientWidth + 1, `${view().scrollWidth} > ${view().clientWidth}`);
   press('[data-k="done-2"]'); type($('[data-k="text-2"]'), ''); await settle();
-  check('emptying the line gives the tactic back', /0 of 2 done/.test(($('.t13-tactics').textContent, press('[data-act="tab"][data-tab="setup"]'), press('[data-act="tab"][data-tab="line"]'), $('.t13-tactics').textContent)));
+  check('emptying the line gives the tactic back', /0 of 2 done/.test(($('.t13-tactics').textContent, press('[data-act="tab"][data-tab="setup"]'), press('[data-act="tab"][data-tab="home"]'), $('.t13-tactics').textContent)));
 
   if (mode === 'desk') {
-    press('[data-tab="dial"]');
-    check('dial draws 91 marks for each of 4 goals', view().querySelectorAll('.ticks path').length === 364);
-    press('[data-tab="squares"]');
+    press('[data-tab="home"]');
     check('a row per goal plus duties', view().querySelectorAll('.t13-lane').length === 5);
     check('today square is lit', !!$('.t13-lane button.one[data-day="2027-01-21"]'));
     press('.t13-lane button[data-day="2027-01-19"]');
@@ -177,7 +175,7 @@ async function run(mode) {
     press('[data-act="traymove"][data-n="1"]');
     check('the next 13 weeks follow on', !!$('.pd[data-day="2027-04-04"]') && !$('.pd[data-day="2027-04-03"]'));
     press('[data-act="traymove"][data-n="-1"]'); window.go('t13');
-    check('13 weeks leads home from Plan', !!$('.t13-map') && !$('.t13-planform'));
+    check('13 weeks leads home from Plan', !!$('.t13-graph') && !$('.t13-planform'));
   }
 
   // another device saves something newer: both survive
@@ -264,7 +262,7 @@ async function run(mode) {
 async function worksheet(mode) {
   window.print = () => {};
   const open = () => (mode === 'desk' ? window.go('plan') : press('.t13-phone [data-act="goplan"]'));
-  if (mode === 'desk') press('[data-act="tab"][data-tab="line"]');
+  if (mode === 'desk') press('[data-act="tab"][data-tab="home"]');
   open();
   const form = () => $('.t13-planform');
   const field = (name) => form().querySelector(`[name="${name}"]`);
@@ -416,8 +414,16 @@ async function linear(mode) {
   press('[data-act="arrange"][data-v="0"]'); check('by date again', !$('.wd') && $('.ld[data-day="2027-05-01"]').style.gridColumn.startsWith('2'));
   press('[data-act="areaoff"][data-area="family"]');
   check('an area switched off keeps a grey line, no name', segs().length === 3 && !segs()[0].querySelector('.nm')); press('[data-act="areaoff"][data-area="family"]');
-  check('routine is off to start with', !$('.ld .sm')); press('[data-act="routine"]');
-  check('and shows weekly repeats and reports as small marks', view().querySelectorAll('.ld .sm').length > 20); press('[data-act="routine"]');
+  // weekly repeats show without asking, are named once, and open from there
+  press('.ld[data-day="2027-02-01"]'); set('title', 'Standup <i>'); set('area', 'work'); set('repeat', 'week'); await send();
+  const marked = () => [...view().querySelectorAll('.ld')].filter((e) => e.title.includes('Standup <i>')).map((e) => e.dataset.day);
+  check('a weekly repeat is marked on every one of its days', marked().length === 48 && marked()[1] === '2027-02-08', String(marked().length));
+  check('and named once above the months', /Standup <i>\s*Mon/.test($('.lweek').textContent) && !$('.lweek button i'));
+  check('preparation and reports stay out', ![...view().querySelectorAll('.ld')].some((e) => /Draft report/.test(e.title))); press('[data-act="routine"]');
+  check('until asked for', [...view().querySelectorAll('.ld')].some((e) => /Draft report/.test(e.title))); press('[data-act="routine"]');
+  press('[data-act="weekly"]'); check('weekly repeats can be hidden', !marked().length && !$('.lweek')); press('[data-act="weekly"]');
+  press([...view().querySelectorAll('.lweek button')].find((b) => /Standup/.test(b.textContent)) ? `.lweek [data-id="${Object.entries(saved().duties).find(([, x]) => x.title === 'Standup <i>')[0]}"]` : '.missing');
+  check('its name opens it', $('.lpanel [name="title"]').value === 'Standup <i>'); press('.lpanel [data-act="dropduty"]'); await settle();
   // sometime: add, then give it a date
   press('[data-act="someadd"][data-m="2027-08"]'); type($('.lpanel [name="t"]'), 'Read <b>three</b>'); await send();
   const [sid, sm] = Object.entries(saved().someday).find(([, x]) => !x.gone) || [];
@@ -498,7 +504,7 @@ async function shot(name) {
   if (name === 'today') { window.go('today'); return; }
   if (paper || name === 'plan') {
     window.print = () => {};
-    press('[data-act="tab"][data-tab="line"]');
+    press('[data-act="tab"][data-tab="home"]');
     window.go('plan');
     if (/table/.test(name)) press('[data-mode="table"]');
     if (/year/.test(name)) press('[data-mode="energy"]');
@@ -512,7 +518,7 @@ async function shot(name) {
     document.activeElement?.blur();
     return;
   }
-  press(name === 'phone' ? '[data-tab="line"]' : `[data-act="tab"][data-tab="${name === 'setup' ? 'setup' : name}"]`);
+  press(name === 'phone' ? '[data-tab="home"]' : `[data-act="tab"][data-tab="${name === 'setup' ? 'setup' : 'home'}"]`);
   document.activeElement?.blur();
 }
 

@@ -98,7 +98,7 @@ export function progress(state, todayKey) {
   const i = dayIndex(state, todayKey);
   const elapsed = Math.min(DAYS, Math.max(0, i + 1));
   const pace = done - Math.ceil((elapsed * target) / DAYS);
-  return { goals, target, done, pace, index: i, station: target ? Math.min(WEEKS, (done / target) * WEEKS) : 0 };
+  return { goals, target, done, pace, index: i };
 }
 export function paceText(p) {
   if (!p.target) return 'No goals yet';

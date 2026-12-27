@@ -78,7 +78,7 @@ async function run(mode) {
   check('a goal without extras stays plain', !('drive' in saved().goals[goalId('Work')]) && !('from' in saved().goals[goalId('Work')]));
   press('[data-act="tab"][data-tab="home"]');
   const card = () => $(`[data-k="dr-${goalId('Family')}"]`).closest('.t13-score').textContent;
-  check('behind before anything is logged', /0 of 3/.test(card()) && /1 to catch up/.test(card()) && /For the family/.test(card()) && /one set at lunch/.test(card()), card());
+  check('behind before anything is logged', /0 of 3/.test(card()) && /3 left this week/.test(card()) && /For the family/.test(card()) && /one set at lunch/.test(card()), card());
   press(`[data-k="dr-${goalId('Family')}"]`); await settle();
   check('+1 puts it on track', /1 of 3/.test(card()) && !/one set at lunch/.test(card()) && /On track/.test(card()) && saved().drives[goalId('Family') + '~2027-01-21'].n === 1, card());
   press(`[data-k="du-${goalId('Family')}"]`); await settle();
@@ -276,7 +276,7 @@ async function worksheet(mode) {
   const picker = () => getComputedStyle(form().querySelector('.days')).display;
   check('weekday boxes stay out of the way', picker() === 'none');
   set('title', 'Club night'); set('area', 'faith'); set('date', '2027-01-05'); set('repeat', 'week2');
-  check('weekday boxes show for weekly repeats', picker() === 'flex');
+  check('weekday boxes show for weekly repeats', picker() === 'grid');
   for (const i of [2, 4]) { const b = form().querySelectorAll('[name="on"]')[i]; b.checked = true; b.dispatchEvent(new Event('input', { bubbles: true })); }
   set('until', '2027-02-04'); await submit();
   const [cid, club] = duty('Club night');
@@ -524,7 +524,8 @@ async function shot(name) {
 
 await sleep(600);
 try {
-  if (/^week/.test(params.get('run') || params.get('shot') || '')) { const m = await import('/tests/week-drive.js'); await m[/late/.test(params.get('run')) ? 'late' : params.get('run') ? 'run' : 'shot']({ mode: params.get('run') || params.get('shot'), $, text, view, press, type, choose, check, saved, settle, sleep }); }
+  if (/^patch/.test(params.get('run') || '')) { const m = await import('/tests/patch-drive.js'); await m.run({ mode: params.get('run'), check, sleep }); }
+  else if (/^week/.test(params.get('run') || params.get('shot') || '')) { const m = await import('/tests/week-drive.js'); await m[/late/.test(params.get('run')) ? 'late' : params.get('run') ? 'run' : 'shot']({ mode: params.get('run') || params.get('shot'), $, text, view, press, type, choose, check, saved, settle, sleep }); }
   else if (/^check/.test(params.get('run') || params.get('shot') || '')) { const m = await import('/tests/check-drive.js'); await m[params.get('run') === 'check-late' ? 'late' : params.get('run') ? 'run' : 'shot']({ mode: params.get('run') || params.get('shot'), $, text, view, press, type, choose, check, saved, settle, sleep }); }
   else
   if (params.get('shot')) await shot(params.get('shot'));

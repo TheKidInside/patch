@@ -60,10 +60,10 @@ and the page's action buttons for whichever view is open.
 ### 1.3 Local-first, then cloud, then realtime
 
 ```
- load() from localStorage         → instant render, even offline
- onAuthStateChanged → getDoc      → pull cloud copy on sign-in (or push local if first-time)
- onSnapshot(userDocRef)           → realtime: any change re-lands the whole doc → re-render
- persist()                        → writes BOTH localStorage and Firestore setDoc
+ load() from localStorage    → instant render, even offline
+ onAuthStateChanged          → sync.open(): what was not sent last time is still known
+ onSnapshot → sync.arrive()  → the cloud copy lands, with this device's unsent changes on top
+ persist()                   → saves on the device, then sync.push() a moment later
 ```
 
 The app renders from local data immediately and upgrades to cloud data when auth
@@ -73,12 +73,14 @@ resolves — no blank loading state.
 
 ## Part 2 — The patterns that repeat
 
-### 2.1 Whole-document sync
+### 2.1 One record, changes replayed on top
 
-`persist()` saves `habits`/`logs`/`journal` to `localStorage` then `setDoc`s the whole
-object to `users/{uid}`. `onSnapshot` replaces all three in memory and re-renders the
-active view. Simple and race-tolerant for one user across devices; not what you'd pick
-for large or multi-user data.
+`habits`, `logs` and `journal` live in one document, `users/{uid}`. Think of two people editing copies of one
+page: nobody hands in their whole page any more, they hand in only what they changed. `makeSync()` in
+`sync-merge.js` keeps the last copy both sides agreed on (`localStorage['patch-sync-<uid>']`). To save, it reads
+the cloud copy, works out what changed here since then (`replay()`), and writes both together in one transaction.
+So work done offline survives closing the app, and an old device adds to newer work instead of wiping it. Each
+write leaves an id in `writes`, so a save whose answer got lost is not counted twice.
 
 ### 2.2 Render-the-active-view on snapshot
 
@@ -183,7 +185,7 @@ per-item docs unless the data outgrows it.
 
 ---
 
-## Part 5 — The 13-week view (added 24 December 2026)
+## Part 6 — The 13-week view (added 24 December 2026)
 
 **Files:** `thirteen-core.js` (rules, no DOM), `thirteen.js` (screens and saving), `thirteen.css`.
 `index.html` only mounts it, hands it the signed-in user, and adds it to backup/restore.
@@ -216,8 +218,9 @@ An app window older than this version drops the new fields when it saves, so rel
 Each save reads the cloud copy and merges inside one transaction, so a device never replaces
 records it has not seen. Everything read from storage, the cloud or a backup goes through `clean()`.
 Every record carries `u` (last changed). `merge()` keeps the newer record on each side, and a
-removal is a `gone` flag, so an old open tab cannot undo newer work. This is the opposite of the
-habit record, which is rewritten whole (Part 2.1).
+removal is a `gone` flag, so an old open tab cannot undo newer work. The habit
+record works differently: see Part 2.1. Restoring a backup goes through `restore()`, which stamps
+everything as new, so the backup also wins on your other devices.
 
 **Rules worth knowing**
 - Only today can be ticked. Past days are read-only; future days can be planned.
@@ -226,17 +229,13 @@ habit record, which is rewritten whole (Part 2.1).
 - The screen moves to the new day by itself (habits too: `rollDay()` in `index.html`).
 
 **One thing to check after deploying:** the line at the bottom of the view. If it says
-"Not syncing (permission-denied)", the Firestore rules do not allow the new path. In the Firebase
-console, under Firestore, Rules, add this next to the existing `users/{userId}` rule:
-
-```
-match /users/{userId}/thirteen/{docId} {
-  allow read, write: if request.auth != null && request.auth.uid == userId;
-}
-```
+"Not syncing (permission-denied)", the live rules are older than `firestore.rules`: publish them again
+(see "Who may read what").
 
 **Tests:** `node --test tests/core.test.mjs` (rules) and `node tests/ui.mjs` (the real page in
 headless Edge with a stand-in for Firebase; add `shots` for screenshots in `tests/.out`).
+`node tests/sweep.mjs` opens every screen at ten sizes, with normal and very long names, measures what is cut off or
+cannot be reached, and saves a picture of each. It takes about two minutes for three sizes: `size=390x844 screen=plan`.
 
 ## Signing in, and why the button waits
 
@@ -244,7 +243,7 @@ Think of the login screen as a receptionist. While Google is still confirming yo
 
 ## Loading the cloud copy safely
 
-`userDocRef` stays empty until the cloud record has been read, so an old copy on the phone cannot overwrite it. `sync-merge.js` compares what the phone had at sign-in with what it has now, and adds only those changes to the cloud copy. Tests: `tests/sync-merge.test.mjs`.
+Nothing is written until the cloud record has been read, because reading it is the first step of every write (Part 2.1). When a save fails, a line under the page title says so, and it is tried again every 30 seconds, when the connection returns and when you leave the app. If someone else signs in on the same device, the first person's copy is put aside under their own name (`ownData()` in `index.html`). Tests: `tests/sync-merge.test.mjs`.
 
 ## The guide
 

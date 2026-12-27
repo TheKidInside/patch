@@ -167,7 +167,7 @@
     .tile-lbl { font-size: 13px; color: var(--muted); font-weight: 500; }
     .tile-val { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
     .tile-val.sm { font-size: 20px; line-height: 1.4; }
-    .tile-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tile-sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
     .bar { height: 6px; background: var(--line-2); border-radius: 3px; overflow: hidden; }
     .bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width .25s; }
 
@@ -184,6 +184,7 @@
     .header-eye   { font-size: 13px; font-weight: 500; color: var(--muted); }
     .header-eye:empty { display: none; }
     .header-title { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+    .header-sync { font-size: 12px; line-height: 1.35; color: #9A3412; margin-top: 2px; }
     .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
     .header-actions:empty { display: none; }
 
@@ -214,7 +215,7 @@
     }
     .nav-btn svg { width: 22px; height: 22px; }
     @media (max-width: 400px) { .bottom-nav { padding-left: 2px; padding-right: 2px; } .nav-btn { font-size: 10px; } }
-    @media (max-width: 350px) { .nav-btn { font-size: 9px; } }
+    @media (max-width: 350px) { .nav-btn { font-size: 9px; padding: 0; white-space: nowrap; letter-spacing: -.02em; } }
     .nav-btn.active { color: var(--accent); font-weight: 600; }
 
     /* ── TODAY ── */
@@ -263,7 +264,7 @@
     .habit-card:active { transform: scale(.985); }
     .habit-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .hc-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-    .hc-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hc-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
     .hc-meta { font-size: 12px; color: var(--muted); }
     .habit-card .seg { display: none; }
     .cycle-hint { font-size: 12px; color: var(--muted); text-align: center; margin-top: -6px; }
@@ -284,6 +285,7 @@
     .mgrid-wrap { overflow-x: auto; padding: 2px 2px 6px; }
     .mgrid { display: grid; column-gap: 6px; row-gap: 8px; align-items: center; width: max-content; }
     .mg-hd { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .mg-hd, .mg-name { position: sticky; left: 0; z-index: 2; background: var(--card); box-shadow: 6px 0 0 var(--card), -3px 0 0 var(--card); align-self: stretch; margin-block: -4px; padding-block: 4px; line-height: 22px; }
     .mg-day { font-size: 11px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; padding: 2px 0; }
     .mg-day.today { color: #fff; background: var(--ink); border-radius: 5px; font-weight: 700; }
     .mg-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
@@ -394,13 +396,15 @@
       display: flex; flex-direction: column;
     }
     .modal-overlay.open .modal-sheet { transform: translateY(0); }
+    .modal-sheet:focus { outline: none; }
+    @media (max-height: 500px) { .modal-sheet { max-height: 96dvh !important; } .modal-header { padding: 6px 20px; } .modal-handle { margin-top: 6px; } .modal-footer { padding: 6px 16px; } .modal-done { min-height: 44px; } }
     .modal-handle { width: 40px; height: 4px; border-radius: 2px; background: var(--border-2); margin: 10px auto 0; flex-shrink: 0; }
     .modal-header { padding: 12px 20px 12px; flex-shrink: 0; border-bottom: 1px solid var(--line-2); }
     .modal-date-title { font-size: 18px; font-weight: 700; }
     .modal-date-sub   { font-size: 13px; color: var(--muted); margin-top: 2px; }
     .modal-hint       { font-size: 12px; color: var(--muted); margin-top: 6px; }
     .modal-body { flex: 1; overflow-y: auto; padding: 14px 16px 8px; }
-    .modal-footer { padding: 8px 16px 14px; flex-shrink: 0; }
+    .modal-footer { padding: 10px 16px 14px; flex-shrink: 0; position: relative; z-index: 1; border-top: 1px solid var(--line-2); box-shadow: 0 -8px 12px -8px rgba(17,24,39,.18); }
     .modal-done {
       width: 100%; min-height: 48px; background: var(--accent); color: #fff;
       border: none; border-radius: var(--r-sm); font-size: 15px; font-weight: 600;
@@ -504,7 +508,7 @@
     }
     .search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
     .search-input { flex: 1; min-width: 0; border: 0; outline: none; font-size: 15px; color: var(--text); background: transparent; }
-    .cat-tabs { display: flex; gap: 6px; }
+    .cat-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
     .cat-tab {
       flex: 1; min-height: 36px; border-radius: 18px; font-size: 13px; font-weight: 500;
       border: 1px solid var(--border); background: var(--card); color: var(--text-2);
@@ -657,11 +661,12 @@
     /* Entry detail modal */
     .detail-tag-wrap  { margin-bottom: 6px; }
     .detail-tag-wrap:empty { display: none; }
-    .detail-title     { font-size: 20px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+    .detail-title     { overflow-wrap: anywhere; font-size: 20px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
     .detail-meta      { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .detail-content   { font-size: 15px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
     .detail-actions   { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-    .detail-actions .btn-outline { flex: 1; min-height: 44px; }
+    .detail-actions .btn-outline { flex: 1; min-width: 0; min-height: 44px; padding: 0 8px; }
+    .detail-actions .del-entry-btn { flex: none; }
     .del-entry-btn {
       min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #F5C2BC; background: var(--danger-bg);
       color: var(--danger); display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500;
@@ -752,7 +757,7 @@
     .wk-dow { width: 34px; font-size: 12px; font-weight: 600; color: var(--muted); }
     .wk-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .wk-label { font-size: 13px; font-weight: 600; }
-    .wk-focus { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wk-focus { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
     .wk-state { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; }
     .wk-state.done { background: var(--accent); color: #fff; }
     .wk-state.part { background: var(--nz-bg); color: var(--nz-txt); font-size: 11px; font-weight: 700; }
@@ -776,8 +781,9 @@
     .snk-pill { min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--border-2); background: var(--card); font-size: 12px; font-weight: 600; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
     .snk-pill.lim  { background: var(--nz-bg); border-color: var(--nz); color: var(--nz-txt); }
     .snk-pill.boss { background: var(--amber-bg); border-color: var(--amber); color: var(--amber-dk); }
-    .snk-x { color: var(--faint); font-size: 14px; }
+    .snk-x { color: var(--muted); font-size: 14px; }
     .snk-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 4px; }
+    @media (max-width: 360px) { .snk-entry { grid-template-columns: minmax(0, 1fr); } }
     .snk-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
     .snk-actions .btn-outline { min-height: 44px; }
     .snk-actions .btn-outline:disabled { opacity: .45; cursor: not-allowed; }
@@ -819,6 +825,7 @@
       padding: calc(env(safe-area-inset-top, 0px) + 72px) 28px calc(env(safe-area-inset-bottom, 0px) + 40px);
       display: flex; flex-direction: column;
     }
+    @media (max-height: 600px) { .login-inner { padding-top: 32px; padding-bottom: 20px; } .login-feats { margin: 24px 0; gap: 14px; } }
     .login-top { display: flex; flex-direction: column; gap: 20px; }
     .login-top img { width: 56px; height: 56px; }
     .login-top h1 { font-size: 36px; font-weight: 700; letter-spacing: -.02em; }
@@ -1015,6 +1022,14 @@
     .chips, .mgrid-wrap { touch-action: pan-x pan-y; }
 
     /* phones: bigger things to tap */
+    /* a small PC window or a tablet on its side */
+    @media (min-width: 1024px) and (max-width: 1199px) {
+      .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cal-card { flex: 1 1 0; padding: 12px; } .cal-cols { flex-wrap: nowrap; } .day-panel { flex: 0 0 280px; } .cal-grid { gap: 4px; }
+      .cal-bars { flex-wrap: wrap; gap: 2px; } .cal-bars span { flex: 0 0 7px; height: 7px; }
+      .wkt-cols { flex-direction: column; align-items: stretch; } .wkt-main, .wkt-side { flex: none; } .snk-grid { grid-template-columns: 1fr 1fr; }
+    }
+
     @media (max-width: 1023px) {
       .chip, .cat-tab, .snk-pass, .snk-pill { min-height: 44px; }
       .snk-pill { border-radius: 22px; padding: 0 14px; }
@@ -1047,6 +1062,7 @@
     <div class="header-text">
       <div class="header-eye" id="hEye"></div>
       <h1 class="header-title" id="hTitle">Today</h1>
+      <div class="header-sync" id="syncNote" role="status" hidden></div>
     </div>
     <div class="header-actions" id="hActions"></div>
   </header>
@@ -1199,7 +1215,7 @@
                 </div>
                 <div id="settingsList"></div>
                 <div class="add-row">
-                  <input class="f-name" id="fName" type="text" placeholder="Add a habit" aria-label="New habit name" onkeydown="if(event.key==='Enter')addHabit()">
+                  <input class="f-name" id="fName" type="text" placeholder="New habit" aria-label="New habit name" onkeydown="if(event.key==='Enter')addHabit()">
                   <button type="button" class="btn-primary" onclick="addHabit()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add habit</button>
                 </div>
               </div>
@@ -1366,13 +1382,13 @@
         <div class="record-area">
           <div class="field-row"><label class="field-lbl" for="entryPromptInput">Prompt</label></div>
           <div class="prompt-chips" id="promptChips"></div>
-          <input class="prompt-input-box" id="entryPromptInput" type="text" placeholder="What are you reflecting on? (optional)">
+          <input class="prompt-input-box" id="entryPromptInput" type="text" placeholder="Reflecting on? (optional)" aria-label="What are you reflecting on? Optional">
 
           <div class="field-pair">
             <div class="field-col">
               <div class="field-row"><label class="field-lbl" for="titleInputBox">Title</label></div>
               <span class="field-input">
-                <input class="title-input-box" id="titleInputBox" type="text" placeholder="Give it a short title">
+                <input class="title-input-box" id="titleInputBox" type="text" placeholder="Short title">
                 <button type="button" class="field-mic-btn idle" id="titleMicBtn" onclick="toggleRecording('title')" aria-label="Dictate title"></button>
               </span>
             </div>
@@ -1514,9 +1530,9 @@
 <script type="module">
   import * as Thirteen from "./thirteen.js";
   import { openHelp, closeHelp } from "./help.js";
-  import { replay } from "./sync-merge.js";
+  import { makeSync } from "./sync-merge.js";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-  import { getFirestore, doc, setDoc, getDoc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  import { getFirestore, doc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
            setPersistence, indexedDBLocalPersistence, browserLocalPersistence,
            onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
@@ -1567,7 +1583,6 @@
   const CYCLE = [null, 'full', 'never-zero', 'missed'];
   const STATUS_LABEL = { full: 'Full', 'never-zero': 'Never Zero', missed: 'Missed' };
 
-  let userDocRef    = null;
   let unsubSnapshot = null;
 
   function load(k, fallback) {
@@ -1575,20 +1590,46 @@
     catch { return fallback; }
   }
 
-  async function persist() {
-    // Save to LocalStorage for immediate use
-    localStorage.setItem('habits', JSON.stringify(habits));
-    localStorage.setItem('logs',   JSON.stringify(logs));
-    localStorage.setItem('journal', JSON.stringify(journal));
-
-    // Save to Firestore
-    if (userDocRef) {
-      try {
-        await setDoc(userDocRef, { habits, logs, journal, lastUpdated: Date.now() });
-      } catch (e) {
-        console.error("Error syncing to Firestore:", e);
-      }
+  function saveHere() {
+    try {
+      localStorage.setItem('habits', JSON.stringify(habits));
+      localStorage.setItem('logs',   JSON.stringify(logs));
+      localStorage.setItem('journal', JSON.stringify(journal));
+      sync.stored(true);
+      return true;
+    } catch { sync.stored(false); return false; }      // out of space: the cloud still gets it
+  }
+  // On this device at once; to the cloud by sync-merge.js, which also remembers what is still to be sent.
+  function persist() {
+    saveHere();
+    sync.changed();
+  }
+  const sync = makeSync({
+    get: () => ({ habits, logs, journal }),
+    set: (r) => {
+      ({ habits, logs, journal } = r);
+      if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
+      migrateHabitNames(habits);
+      saveHere();
+      renderActive();
+    },
+    store: localStorage,
+    note: (text) => { const el = document.getElementById('syncNote'); el.textContent = text; el.hidden = !text; },
+  });
+  // Habits and journal are kept under plain names on this device, so a second account must not pick up the first one's.
+  function ownData(uid) {
+    const was = localStorage.getItem('patch-owner');
+    if (was && was !== uid) {
+      try { localStorage.setItem('patch-kept-' + was, JSON.stringify({ habits, logs, journal })); }
+      catch { alert('This device is out of space, so a second account cannot be opened here.'); signOut(auth); return false; }
+      const kept = load('patch-kept-' + uid, null);
+      habits = kept?.habits || JSON.parse(JSON.stringify(DEFAULT_HABITS)); logs = kept?.logs || {}; journal = kept?.journal || [];
+      if (saveHere()) localStorage.removeItem('patch-kept-' + uid);
+      // Half of one account beside half of the other is worse than nothing: the cloud copy fills it again.
+      else ['habits', 'logs', 'journal'].forEach(k => localStorage.removeItem(k));
     }
+    try { localStorage.setItem('patch-owner', uid); } catch { /* out of space: asked again next time */ }
+    return true;
   }
 
   const HABIT_RENAMES = {
@@ -1616,57 +1657,25 @@
 
   // Auth state drives data loading and realtime sync
   onAuthStateChanged(auth, async (user) => {
-    if (!user) { t13(() => Thirteen.disconnectUser()); showLoginScreen(); return; }
+    if (!user) { sync.close(); t13(() => Thirteen.disconnectUser()); showLoginScreen(); return; }
+    if (!ownData(user.uid)) return;
     hideLoginScreen();
     renderAccount();
     // Its own record and its own listener, so it never waits on, or rewrites, the habit data.
     t13(() => Thirteen.connectUser({ db, uid: user.uid, doc, runTransaction, onSnapshot }));
 
-    // Nothing is written to the cloud until its copy has been read: userDocRef stays empty until then,
-    // and anything tapped in the meantime is added to that copy.
-    userDocRef = null;
-    const ref  = doc(db, "users", user.uid);
-    const base = JSON.parse(JSON.stringify({ habits, logs, journal }));
-    const adopt = async (data) => {
-      const mine    = { habits, logs, journal };
-      const changed = JSON.stringify(mine) !== JSON.stringify(base);
-      if (data) ({ habits, logs, journal } = replay(base, mine, data));
-      if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
-      const renamed = migrateHabitNames(habits);
-      userDocRef = ref;
-      if (!data || changed || renamed) await persist();
-      else {
-        localStorage.setItem('habits',  JSON.stringify(habits));
-        localStorage.setItem('logs',    JSON.stringify(logs));
-        localStorage.setItem('journal', JSON.stringify(journal));
-      }
-    };
-
-    // Load cloud data on sign-in
-    try {
-      const docSnap = await getDoc(ref);
-      await adopt(docSnap.exists() ? docSnap.data() : null);   // no record yet: first-time user
-    } catch (e) {
-      console.warn('Firestore load failed, using local data:', e);
-    }
-
-    // Subscribe to realtime updates
+    // Every write reads the cloud copy first and adds to it, so nothing is lost if it arrives late.
+    const ref = doc(db, 'users', user.uid);
+    sync.open(user.uid, (make) => runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      tx.set(ref, make(snap.exists() ? snap.data() : null));
+    }));
     if (unsubSnapshot) unsubSnapshot();
-    unsubSnapshot = onSnapshot(ref, (docSnap) => {
-      if (!userDocRef) {   // the first load failed; this is the cloud copy arriving late
-        if (!docSnap.exists() && docSnap.metadata?.fromCache) return;
-        adopt(docSnap.exists() ? docSnap.data() : null);
-        renderActive();
-      } else if (docSnap.exists()) {
-        const data = docSnap.data();
-        if (data.habits)  habits  = data.habits;
-        if (data.logs)    logs    = data.logs;
-        if (data.journal) journal = data.journal;
-        if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
-        migrateHabitNames(habits);
-        renderActive();
-      }
-    });
+    unsubSnapshot = onSnapshot(ref, (snap) => {
+      // An offline cache saying "no document" is not news; wait for the server.
+      if (!snap.exists() && snap.metadata?.fromCache) return;
+      sync.arrive(snap.exists() ? snap.data() : null);
+    }, (e) => console.warn('Firestore load failed, using local data:', e));
 
     renderActive();
   });
@@ -1852,6 +1861,7 @@
     // Plan and Reset have their own buttons but are drawn by the 13-week view.
     document.getElementById('view-' + (v === 'plan' || v === 'reset' ? 't13' : v)).classList.add('active');
     const navBtn = document.getElementById('nav-' + v);
+    if (v === 'today' || v === 'history') { calYear = today.getFullYear(); calMonth = today.getMonth(); calSelDay = null; }
     navBtn.classList.add('active');
     navBtn.setAttribute('aria-current', 'page');
     if (v === 'plan') { t13(() => Thirteen.openPlan()); return; }
@@ -2114,6 +2124,38 @@
     renderCalendar();
   }
 
+  // ── POP-UPS ─────────────────────────────────────────────────────────────────
+  // The keyboard moves into a pop-up when it opens, stays there, and goes back to where it was.
+  function showModal(id) {
+    const m = document.getElementById(id), sheet = m.querySelector('.modal-sheet');
+    if (!m.classList.contains('open')) { m.cameFrom = document.activeElement; m.cameKey = focusKey(); }
+    m.style.display = 'flex';
+    void m.offsetWidth; m.classList.add('open');
+    sheet.tabIndex = -1;
+    if (!m.contains(document.activeElement)) sheet.focus({ preventScroll: true });
+  }
+  function hideModal(id, after) {
+    const m = document.getElementById(id);
+    if (!m.classList.contains('open')) return;
+    m.classList.remove('open');
+    setTimeout(() => {
+      if (m.classList.contains('open')) return;
+      const inside = m.contains(document.activeElement) || document.activeElement === document.body;
+      m.style.display = 'none';
+      after?.();
+      if (inside) { if (m.cameFrom?.isConnected) m.cameFrom.focus({ preventScroll: true }); else refocus(m.cameKey); }
+    }, 300);
+  }
+  function modalKeys(e) {
+    const m = [...document.querySelectorAll('.modal-overlay.open')].pop();
+    if (!m) return;
+    if (e.key === 'Escape') { ({ editModal: closeModal, newEntryModal: cancelNewEntry, entryDetailModal: closeEntryDetail }[m.id])?.(); return; }
+    if (e.key !== 'Tab') return;
+    const all = [...m.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter(el => el.offsetParent && !el.disabled);
+    const first = all[0], last = all[all.length - 1], at = document.activeElement;
+    if (!m.contains(at) || (e.shiftKey ? at === first || at.matches('.modal-sheet') : at === last)) { e.preventDefault(); (e.shiftKey ? last : first)?.focus(); }
+  }
+
   // ── EDIT MODAL ──────────────────────────────────────────────────────────────
   function openModal(dk) {
     modalDateKey = dk;
@@ -2125,9 +2167,7 @@
     renderModalHabits();
     document.getElementById('modalJdiCount').textContent = log.jdi || 0;
 
-    const overlay = document.getElementById('editModal');
-    overlay.style.display = 'flex';
-    void overlay.offsetWidth; overlay.classList.add('open');
+    showModal('editModal');
   }
 
   function renderModalHabits() {
@@ -2167,13 +2207,10 @@
   }
 
   function closeModal() {
-    const overlay = document.getElementById('editModal');
-    overlay.classList.remove('open');
-    overlay.addEventListener('transitionend', () => {
-      overlay.style.display = 'none';
+    hideModal('editModal', () => {
       const v = activeView();
       if (v === 'history' || v === 'today') renderActive();
-    }, { once: true });
+    });
   }
 
   function handleOverlayClick(e) {
@@ -2258,13 +2295,15 @@
     reader.onload = (e) => {
       try {
         const data = JSON.parse(e.target.result);
-        if (!data.habits || !data.logs) { alert('Invalid backup file.'); return; }
-        if (!confirm('This will replace all current data with the backup. Continue?')) return;
+        if (!Array.isArray(data.habits) || !data.logs || typeof data.logs !== 'object') { alert('Invalid backup file.'); return; }
+        if (!sync.heard()) { alert('Connect to the internet and sign in first, so the backup can also replace the copy in your account.'); return; }
+        if (!confirm('This puts everything back to how it was in the backup, on all your devices. Habits, entries, goals and dates added since then are removed. Continue?')) return;
         habits  = data.habits;
         logs    = data.logs;
-        journal = data.journal || [];
+        journal = Array.isArray(data.journal) ? data.journal : [];
         // Ensure locked journal habit is always present
         if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
+        migrateHabitNames(habits);
         persist();
         t13(() => Thirteen.importData(data.thirteen));
         renderSettings();
@@ -2309,7 +2348,7 @@
   let selectedIds     = new Set();
 
   function wildcardRegex(pattern) {
-    const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(escaped.replace(/\*/g, '.*'), 'i');
   }
 
@@ -2357,7 +2396,7 @@
     container.innerHTML = chips.map(t => {
       const cls   = `ctag-${t.category}`;
       const active = filterTagLabel === t.label ? 'active' : '';
-      return `<span class="filter-chip ${cls} ${active}" onclick="setTagFilter('${escHtml(t.label)}')">${escHtml(t.label)}</span>`;
+      return `<button type="button" class="filter-chip ${cls} ${active}" aria-pressed="${!!active}" data-label="${escHtml(t.label)}" onclick="setTagFilter(this.dataset.label)">${escHtml(t.label)}</button>`;
     }).join('');
   }
 
@@ -2455,6 +2494,15 @@
     return str.replace(/[\/\\:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100);
   }
 
+  // Two entries with one title must not end up as one file.
+  function exportName(entry, used) {
+    const base = sanitizeFilename(entry.title) || 'Entry';
+    let name = base;
+    for (let n = 1; used.has(name.toLowerCase()); n++) name = n === 1 ? `${base} ${entry.date}` : `${base} ${entry.date} ${n}`;
+    used.add(name.toLowerCase());
+    return name + '.md';
+  }
+
   function generateMd(entry) {
     const customTags = (entry.customTags || []);
     const baseTag    = entry.tag || (entry.tagLabel ? entry.tagLabel.replace(/^\[|\]$/g, '') : null);
@@ -2481,12 +2529,13 @@ ${entry.content}
       .map(id => journal.find(e => e.id === id))
       .filter(Boolean);
     if (!entries.length) return;
+    const used = new Set();
 
     if (window.JSZip) {
       const zip    = new JSZip();
       const folder = zip.folder('journal-export');
       entries.forEach(entry => {
-        folder.file(sanitizeFilename(entry.title) + '.md', generateMd(entry));
+        folder.file(exportName(entry, used), generateMd(entry));
         entry.exported = true;
       });
       persist();
@@ -2506,7 +2555,7 @@ ${entry.content}
         const url   = URL.createObjectURL(blob);
         const a     = document.createElement('a');
         a.href      = url;
-        a.download  = sanitizeFilename(entry.title) + '.md';
+        a.download  = exportName(entry, used);
         a.click();
         URL.revokeObjectURL(url);
         entry.exported = true;
@@ -2563,8 +2612,7 @@ ${entry.content}
       const draft = document.getElementById('transcriptBox').value.trim() || document.getElementById('titleInputBox').value.trim();
       if (draft && activeView() === 'journal') {
         showStep(2);
-        modal.style.display = 'flex';
-        void modal.offsetWidth; modal.classList.add('open');
+        showModal('newEntryModal');
       } else {
         s2.style.display = 'none';
       }
@@ -2602,17 +2650,12 @@ ${entry.content}
       return;
     }
     showStep(1);
-    const modal = document.getElementById('newEntryModal');
-    modal.style.display = 'flex';
-    void modal.offsetWidth; modal.classList.add('open');
+    showModal('newEntryModal');
   }
 
   function closeNewEntry() {
     stopRecording();
-    const modal = document.getElementById('newEntryModal');
-    if (!modal.classList.contains('open')) return;
-    modal.classList.remove('open');
-    modal.addEventListener('transitionend', () => { modal.style.display = 'none'; }, { once: true });
+    hideModal('newEntryModal');
   }
 
   function cancelNewEntry() {
@@ -2897,16 +2940,12 @@ ${entry.content}
     document.getElementById('tagLabelInput').value = '';
     renderDetailTags();
 
-    const modal = document.getElementById('entryDetailModal');
-    modal.style.display = 'flex';
-    void modal.offsetWidth; modal.classList.add('open');
+    showModal('entryDetailModal');
   }
 
   function closeEntryDetail() {
     if (document.getElementById('entryEditMode').style.display !== 'none' && editChanged() && !confirm('Discard your changes?')) return;
-    const modal = document.getElementById('entryDetailModal');
-    modal.classList.remove('open');
-    modal.addEventListener('transitionend', () => { modal.style.display = 'none'; }, { once: true });
+    hideModal('entryDetailModal');
   }
 
   function handleDetailOverlayClick(e) {
@@ -2915,7 +2954,10 @@ ${entry.content}
 
   function deleteEntry() {
     if (!confirm('Delete this entry?')) return;
+    const gone = journal.find(e => e.id === currentDetailId);
     journal = journal.filter(e => e.id !== currentDetailId);
+    // The tick came from the entry, so it goes with the last one of that day. A status set by hand stays.
+    if (gone && !journal.some(e => e.date === gone.date) && logs[gone.date]?.habits['h-journal'] === 'full') delete logs[gone.date].habits['h-journal'];
     persist();
     closeEntryDetail();
     renderJournal();
@@ -2992,11 +3034,10 @@ ${entry.content}
     entry.content  = content;
     entry.title    = title || generateTitle(content);
     entry.date     = newDate;
-    persist();
 
-    // Tick journal habit for new date
+    // Tick journal habit for new date. Editing the words alone leaves the day's status as it was set.
     const newLog = getLog(newDate);
-    newLog.habits['h-journal'] = 'full';
+    if (newDate !== oldDate || !newLog.habits['h-journal']) newLog.habits['h-journal'] = 'full';
     // If date changed and no other entries remain on old date, untick old date
     if (newDate !== oldDate) {
       const stillOnOldDate = journal.some(e => e.id !== currentDetailId && e.date === oldDate);
@@ -3157,9 +3198,10 @@ ${entry.content}
 
   function doSignOut() {
     if (unsubSnapshot) { unsubSnapshot(); unsubSnapshot = null; }
-    userDocRef = null;
-    t13(() => Thirteen.disconnectUser());   // sends anything unsent while still signed in
-    signOut(auth);
+    // Send anything unsent while still signed in, but never hang on a bad connection.
+    const sent = Promise.race([sync.push(), new Promise(r => setTimeout(r, 3000))]);
+    t13(() => Thirteen.disconnectUser());
+    sent.then(() => { sync.close(); signOut(auth); });
   }
 
   // ── WORKOUT MODULE: daily full-body "snacks", scored as a game ─────────────
@@ -3519,12 +3561,19 @@ ${entry.content}
     const rollDay = () => {
       const now = new Date();
       if (now.toDateString() === today.toDateString()) return;
+      // An untouched entry date, and the month Habits shows, move on with the day.
+      const was = todayKey(), box = document.getElementById('entryDate'), onMonth = calYear === today.getFullYear() && calMonth === today.getMonth();
       today = now;
+      if (box.value === was) box.value = todayKey();
+      box.max = todayKey();
+      if (onMonth) { calYear = today.getFullYear(); calMonth = today.getMonth(); }
       renderHeader(activeView());
       renderActive();
     };
     setInterval(rollDay, 30000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rollDay(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rollDay(); else sync.push(); });
+    window.addEventListener('online', () => sync.push());
+    document.addEventListener('keydown', modalKeys);
     renderPromptChips();
     placeJournalEditor(true);
     // Crossing the desktop breakpoint: move the entry form and redraw the open view.

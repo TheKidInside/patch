@@ -1,7 +1,7 @@
 // Thirteen: pure logic for the 13-week views. No DOM, no Firebase, so node can test it.
 //
 // State: { v, goals:{id:goal}, days:{'YYYY-MM-DD':{items:[{t,g,done, w,at,f}],u}}, parked:{id:{t,u,gone}},
-//          years:{'YYYY':{t,u}}, tactics:{id:{w:sunday,t,g,u,gone}}, drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u}},
+//          years:{'YYYY':{t,u}}, tactics:{id:{w:sunday,t,g,u,gone}}, drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u,gone}},
 //          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,cost:1-100,why,prep:[{t,n}],ex:{original:''|movedTo}}},
 //          checks:{'YYYY-MM-DD':{s,n,ok,fix,j,ga,gr,u}} (the nightly check, see check-core.js),
 //          resets:{sunday:{glad,v,her,ex,q,d,u}} (Sunday's reset, see week-core.js),
@@ -96,8 +96,9 @@ export function progress(state, todayKey) {
   const target = goals.reduce((a, g) => a + g.total, 0);
   const done = goals.reduce((a, g) => a + stepsFor(state, g.id, todayKey), 0);
   const i = dayIndex(state, todayKey);
-  const elapsed = Math.min(DAYS, Math.max(0, i + 1));
-  const pace = done - Math.ceil((elapsed * target) / DAYS);
+  // Vacation days ask for nothing, so time away never shows as falling behind.
+  const home = Array.from({ length: DAYS }, (_, k) => keyAt(state, k)).filter((key) => !isAway(state, key));
+  const pace = done - (home.length ? Math.ceil((home.filter((key) => key <= todayKey).length * target) / home.length) : 0);
   return { goals, target, done, pace, index: i };
 }
 export function paceText(p) {
@@ -168,7 +169,7 @@ export function lastMark(state, goalId, todayKey) {
   let best = null;
   for (const [k, m] of Object.entries(state.marks)) {
     const [id, key] = k.split('~');
-    if (id === goalId && key <= todayKey && (!best || key > best.key)) best = { key, v: m.v };
+    if (!m.gone && id === goalId && key <= todayKey && (!best || key > best.key)) best = { key, v: m.v };
   }
   return best;
 }
@@ -491,7 +492,7 @@ export function clean(raw) {
     years: cleanMap(s.years, (k) => /^\d{4}$/.test(k), (y) => ({ t: text(y.t, 140), u: num(y.u) })),
     tactics: cleanMap(s.tactics, isId, (t) => (isDate(t.w) && text(t.t, 200).trim() ? { w: weekStart(t.w), t: text(t.t, 200), g: isId(t.g) ? t.g : '', u: num(t.u), ...flag(t) } : null)),
     drives: cleanMap(s.drives, isPair, (d) => ({ n: Math.min(20, Math.round(num(d.n))), u: num(d.u) })),
-    marks: cleanMap(s.marks, isPair, (m) => (real(m.v) ? { v: m.v, u: num(m.u) } : null)),
+    marks: cleanMap(s.marks, isPair, (m) => (real(m.v) ? { v: m.v, u: num(m.u), ...flag(m) } : null)),
     checks: cleanMap(s.checks, isDate, (c) => {
       const whole = (k, max) => (Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= max ? { [k]: c[k] } : {});
       return { ...(typeof c.s === 'boolean' ? { s: c.s } : {}), ...whole('n', 3), ...(c.ok === true ? { ok: true } : {}), ...whole('sure', 10), ...words('fix', c.fix, 120), ...words('j', c.j, 200),
@@ -555,6 +556,22 @@ export function merge(a, b) {
     someday: mergeMap(x.someday, y.someday),
     settings: y.settings.u > x.settings.u ? y.settings : x.settings,
   };
+}
+// Puts a backup back. Its records are stamped as changed now, and what the backup does not have is marked
+// as removed, so the older copy also wins on the other devices instead of being merged away.
+const EMPTY = { days: () => ({ items: [0, 1, 2].map(() => ({ t: '', g: '', done: false })) }), years: () => ({ t: '' }), drives: () => ({ n: 0 }), checks: () => ({}), resets: () => ({}) };
+export function restore(state, raw, now) {
+  const mine = clean(state), back = clean(raw), out = emptyState();
+  for (const map of Object.keys(out)) {
+    if (map === 'v' || map === 'settings') continue;
+    for (const k of new Set([...Object.keys(mine[map]), ...Object.keys(back[map])])) {
+      const old = mine[map][k], v = back[map][k] || (EMPTY[map] ? EMPTY[map]() : { ...old, gone: true });
+      const u = Math.max(now, (old?.u || 0) + 1, ...(old?.items || []).map((it) => it.u + 1));
+      out[map][k] = { ...v, u, ...(v.items ? { items: v.items.map((it) => ({ ...it, u })) } : {}) };
+    }
+  }
+  out.settings = { ...back.settings, u: Math.max(now, mine.settings.u + 1) };
+  return out;
 }
 // Same records in any key order count as equal (Firestore does not keep key order).
 export function same(a, b) {

@@ -407,3 +407,30 @@ test('someday: cleaned, merged newest wins, kept when an older window drops it',
   assert.deepEqual(T.merge({ someday: { a: x } }, {}).someday.a, x);
   assert.equal(T.merge({ someday: { a: x } }, { someday: { a: { ...x, gone: true, u: 6 } } }).someday.a.gone, true);
 });
+
+test('restoring a backup puts everything back, and wins on the other devices too', () => {
+  const s = T.emptyState();
+  s.goals.a = { id: 'a', name: 'A', title: 'A', total: 5, order: 1, color: T.GOAL_COLORS[0], u: 10 };
+  T.setItem(s, '2027-01-04', 0, { t: 'then', g: 'a', done: true }, 10);
+  s.settings = { ...s.settings, awayFrom: '2027-02-01', awayTo: '2027-02-03', u: 10 };
+  const backup = structuredClone(s);
+  s.goals.a = { ...s.goals.a, title: 'changed', u: 50 };
+  s.goals.b = { ...s.goals.a, id: 'b', u: 50 };
+  T.setItem(s, '2027-01-04', 0, { t: 'later' }, 50); T.setItem(s, '2027-01-05', 0, { t: 'new day' }, 9000);
+  T.setMark(s, 'a', '2027-01-05', 7, 50); T.addDrive(s, 'a', '2027-01-05', 2, 50); s.checks['2027-01-05'] = { s: true, ok: true, u: 50 };
+  s.settings = { ...s.settings, awayFrom: '', awayTo: '', u: 50 };
+  const other = structuredClone(s), back = T.merge(other, T.restore(s, backup, 100));
+  assert.deepEqual(T.goalList(back).map((g) => g.title), ['A']);
+  assert.equal(T.dayItems(back, '2027-01-04')[0].t, 'then'); assert.equal(T.dayItems(back, '2027-01-05')[0].t, '');
+  assert.equal(T.lastMark(back, 'a', '2027-01-21'), null); assert.equal(T.drivesOn(back, 'a', '2027-01-05'), 0);
+  assert.equal(back.checks['2027-01-05'].ok, undefined); assert.equal(back.settings.awayFrom, '2027-02-01');
+  assert.ok(T.same(back, T.merge(back, other)));
+});
+test('vacation days ask for no steps', () => {
+  const s = T.emptyState();
+  s.goals.a = { id: 'a', name: 'A', title: 'A', total: 91, order: 1, u: 1 };
+  assert.equal(T.progress(s, T.addDays(s.settings.start, 6)).pace, -7);
+  s.settings = { ...s.settings, awayFrom: s.settings.start, awayTo: T.addDays(s.settings.start, 6) };
+  assert.equal(T.progress(s, T.addDays(s.settings.start, 6)).pace, 0);
+  assert.equal(T.progress(s, T.addDays(s.settings.start, 90)).pace, -91);
+});

@@ -114,8 +114,10 @@ export function disconnectUser() {
 }
 export const exportData = () => state;
 export function importData(data) {
-  if (!data || typeof data !== 'object') return;
-  state = T.merge(state, data);
+  if (!data || typeof data !== 'object') return;      // a backup from before the 13 weeks leaves them as they are
+  state = T.restore(state, data, Date.now());
+  undo = null; entry = null; closePanel();
+  for (const k of Object.keys(drafts)) delete drafts[k];
   save();
   render();
 }
@@ -169,10 +171,10 @@ function dayCard(key, big, plain) {
 }
 
 function parkedBlock(plain) {
-  const gate = [28, 56, 91].map((d) => T.keyAt(state, d - 1)).find((d) => d >= todayKey());
+  const checkpoint = [28, 56, 91].map((d) => T.keyAt(state, d - 1)).find((d) => d >= todayKey());
   return `<section class="t13-park">
-    <h2>${plain ? 'Parking box' : 'Parked until the next gate'}</h2>
-    ${plain ? `<p class="t13-muted">Drop ideas here so they stop distracting you.${gate ? ` Look at them again on ${fmt(gate, { day: 'numeric', month: 'long' })}.` : ''}</p>` : ''}
+    <h2>${plain ? 'Parking box' : 'Parked until the next checkpoint'}</h2>
+    ${plain ? `<p class="t13-muted">Drop ideas here so they stop distracting you.${checkpoint ? ` Look at them again on ${fmt(checkpoint, { day: 'numeric', month: 'long' })}.` : ''}</p>` : ''}
     <form data-form="park"><input type="text" name="t" data-k="park" placeholder="Brain dump here" aria-label="Brain dump" maxlength="200" autocomplete="off"><button type="submit">Park</button></form>${hintFor('park')}
     <ul>${T.parkedList(state).map((p) => `<li><span>${esc(p.t)}</span><button type="button" data-act="unpark" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.t)}">Remove</button></li>`).join('')}</ul>
   </section>`;
@@ -222,7 +224,7 @@ function tacticsBlock(today, sel) {
 const plainNumber = (v) => String(Math.round(v * 100) / 100);
 function scoreCard(g, s, today) {
   const { drive: d, result: r } = s, unit = g.unit ? ' ' + esc(g.unit) : '';
-  const word = !s.live ? '' : d ? (!d.target ? 'Vacation week' : d.n >= d.target ? 'Done this week' : d.ok ? 'On track' : `${d.short} to catch up`) : r.ok === null ? 'Not measured yet' : r.ok ? 'On track' : 'Needs a step';
+  const word = !s.live ? '' : d ? (!d.target ? 'Vacation week' : d.n >= d.target ? 'Done this week' : d.ok ? 'On track' : `${d.target - d.n} left this week`) : r.ok === null ? 'Not measured yet' : r.ok ? 'On track' : 'Needs a step';
   const driver = d ? `<div class="t13-drive"><b>${d.n}<small> of ${d.target}</small></b><span>${esc(g.drive)}</span>
       <button type="button" data-act="drive" data-by="-1" data-id="${esc(g.id)}" data-k="du-${esc(g.id)}" aria-label="Take one back: ${esc(g.drive)}"${d.today ? '' : ' disabled'}>−</button>
       <button type="button" class="t13-plus" data-act="drive" data-by="1" data-id="${esc(g.id)}" data-k="dr-${esc(g.id)}" aria-label="Did it: ${esc(g.drive)}">+1</button></div>
@@ -308,7 +310,7 @@ function squares(p, today, sel) {
 
 // The phone has no day picker, so its rows are plain text.
 function comingUp(today, plain) {
-  const next = T.duties(state).filter((d) => d.date >= today && d.kind !== 'commitment' && !d.cont).slice(0, 3);
+  const next = T.duties(state, today, T.addDays(today, T.DAYS - 1)).filter((d) => d.kind !== 'commitment' && !d.cont).slice(0, 3);
   return `<section class="t13-coming"><h2>Coming up</h2>${next.map((d) => {
     const n = T.diffDays(today, d.date);
     const row = `<span>${esc(d.title)}${d.of ? ` (for ${esc(d.of)})` : ''}</span><em>${n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`}</em>`;
@@ -331,7 +333,7 @@ function setupView() {
       <label>Result at the end<input type="number" step="any" name="to" value="${esc(g?.to)}" data-k="ge-${g ? g.id : 'new'}" placeholder="94"></label>
       <label>Unit<input type="text" name="unit" value="${esc(g?.unit)}" data-k="gu-${g ? g.id : 'new'}" placeholder="kg" maxlength="12"></label>
       <label class="wide">Why it matters<input type="text" name="why" value="${esc(g?.why)}" data-k="gw-${g ? g.id : 'new'}" maxlength="140"></label>
-      <label class="wide">When it gets hard<input type="text" name="ifthen" value="${esc(g?.ifthen)}" data-k="gi-${g ? g.id : 'new'}" placeholder="If I miss the morning, then I do one set at lunch" maxlength="160"></label>
+      <label class="wide">When it gets hard<input type="text" name="ifthen" value="${esc(g?.ifthen)}" data-k="gi-${g ? g.id : 'new'}" placeholder="No time? One set at lunch" maxlength="160"></label>
     </div></details>
     <button type="submit">${g ? 'Save' : 'Add goal'}</button>
     ${g ? `<button type="button" class="outline" data-act="dropgoal" data-id="${esc(g.id)}">Remove</button>` : ''}${hintFor(g ? 'goal-' + g.id : 'goal-new')}
@@ -390,6 +392,7 @@ function readEntry(form) {
 const areaTag = (key) => { const a = T.AREAS[key]; return a ? `<b class="t13-tag" style="--area:${a.color}" title="${a.name}">${a.tag}</b> ` : ''; };
 const shown = (d) => !areaFilter || (areaFilter === 'none' ? !d.area : d.area === areaFilter);
 const trayDates = () => { const from = T.addDays(state.settings.start, trayN * T.DAYS); return [from, T.addDays(from, T.DAYS - 1)]; };
+const trayOf = (key) => Math.min(8, Math.max(-8, Math.floor(T.dayIndex(state, key) / T.DAYS)));
 const dayName = (key) => fmt(key, { weekday: 'short', day: 'numeric', month: 'short' });
 const byDay = (list) => list.reduce((by, d) => { (by[d.date] ||= []).push(d); return by; }, {});
 
@@ -479,7 +482,7 @@ function oneRound(x) {
 }
 
 // ── the linear year ──
-// Look: Nick Milo's Linear Calendar, at Kevin's request. A row per month, a column per day. Shape and colour
+// Look: Nick Milo's Linear Calendar, chosen for this app. A row per month, a column per day. Shape and colour
 // both say the area, so black-and-white paper loses nothing.
 const MARKS = {
   faith: ['#5b2e91', '#bc8cff', 'M6 1 11.5 11H.5Z'], family: ['#d81e5b', '#ff9f45', 'M1 1h10v10H1Z'],
@@ -612,7 +615,7 @@ function planForm(today) {
     <p class="t13-muted">How much of one day’s energy it takes. 100% is everything you have that day. Count getting ready, travel and recovery, not only the hours.</p>
     <div class="costs" role="group" aria-label="Energy cost">${costButtons(x.cost)}</div>
     <label>Or your own percentage<input type="number" name="cost" value="${x.cost || ''}" min="0" max="100" step="1" placeholder="None yet"></label>
-    <label>Why that much?<input type="text" name="why" value="${esc(x.why)}" maxlength="140" autocomplete="off" placeholder="Two hours, the drive, and a late night"></label>
+    <label>Why that much?<input type="text" name="why" value="${esc(x.why)}" maxlength="140" autocomplete="off" placeholder="Two hours and the drive"></label>
     <h3>Preparation</h3>${x.prep.map((p, i) => `<div class="prow"><input type="text" name="pt${i}" value="${esc(p.t)}" maxlength="60" aria-label="Preparation ${i + 1}"><input type="number" name="pn${i}" value="${p.n}" min="0" max="${T.MAX_LEAD}" aria-label="Days before"><span>days before</span><button type="button" data-act="unprep" data-i="${i}" aria-label="Remove preparation ${i + 1}">×</button></div>`).join('')}
     <button type="button" data-act="addprep" data-k="addprep"${x.prep.length > 11 ? ' disabled' : ''}>Add preparation</button>
     ${late ? `<p class="t13-warn">${late === 1 ? 'One preparation date has' : late + ' preparation dates have'} already passed.</p>` : ''}
@@ -624,7 +627,7 @@ function planForm(today) {
 function tableSunday() {
   if (tableWeek) return tableWeek;
   const today = todayKey();
-  return T.inCycle(state, today) ? T.weekStart(today) : state.settings.start;
+  return today < state.settings.start ? state.settings.start : T.weekStart(today);
 }
 function setLevel(id, patch) {
   const old = state.levels[id];
@@ -791,6 +794,15 @@ function openPanel(el, forSome) {
   return false;
 }
 
+// Below 1280 px the form has no column of its own, so go to it.
+const WIDE = window.matchMedia('(min-width: 1280px)');
+function toForm() {
+  if (WIDE.matches) return true;
+  render();
+  root.querySelector('.t13-side2').scrollIntoView();
+  return false;
+}
+
 const ACTIONS = {
   tab: (el) => { tab = el.dataset.tab; blankPaper = false; if (tab === 'setup') selected = null; toTop = true; },
   help: () => { openHelp(tab === 'plan' || tab === 'reset' ? tab : 't13'); return false; },
@@ -846,7 +858,7 @@ const ACTIONS = {
     if (g && window.confirm(`Remove the goal "${g.title}"? Its steps stop counting.`)) { state.goals[g.id] = { ...g, gone: true, u: Date.now() }; save(); }
   },
   dropduty: (el) => { remove('duties', el.dataset.id); if (entry?.id === el.dataset.id) entry = null; },
-  planday: (el) => { if (entry.id) entry = blankEntry(el.dataset.day); else entry.date = el.dataset.day; if (planMode === 'year') return openPanel(el); },
+  planday: (el) => { if (entry.id) entry = blankEntry(el.dataset.day); else entry.date = el.dataset.day; if (planMode === 'year') return openPanel(el); return toForm(); },
   lineadd: (el) => { if (entry.id || entry.some) entry = blankEntry(''); return openPanel(el); },
   panelclose: () => { panelOpen = false; some = null; if (entry.id || entry.some) entry = null; },
   areaoff: (el) => { const k = el.dataset.area; if (!areasOff.delete(k)) areasOff.add(k); },
@@ -858,10 +870,9 @@ const ACTIONS = {
   // The dated entry takes over when it is saved; until then the Sometime line stays.
   somedate: () => { entry = { ...blankEntry(''), title: some.t, area: some.area, some: some.id }; return openPanel(); },
   somedrop: (el) => { remove('someday', el.dataset.id); some = null; panelOpen = false; },
-  planopen: (el) => { panelTop = true; const d = state.duties[el.dataset.id]; if (d) entry = { ...blankEntry(d.date), ...structuredClone(d), id: el.dataset.id, occ: el.dataset.day || '' };
-    // On the phone the form sits under the year, so go to it.
+  planopen: (el) => { panelTop = true; delete drafts.moveto; const d = state.duties[el.dataset.id]; if (d) entry = { ...blankEntry(d.date), ...structuredClone(d), id: el.dataset.id, occ: el.dataset.day || '' };
     if (planMode === 'year') return openPanel(el);
-    if (planMode === 'energy' && !DESK.matches) { render(); root.querySelector('.t13-planform').scrollIntoView(); return false; }
+    return toForm();
   },
   cost: (el) => { entry.cost = +el.dataset.n; },
   yearmove: (el) => { yearN = Math.min(5, Math.max(-5, yearN + +el.dataset.n)); },
@@ -882,7 +893,8 @@ const FORMS = {
   },
   goal: (form, data) => {
     const name = data.name.trim(), title = data.title.trim(), total = Math.round(+data.total);
-    if (!name || !title || !(total >= 1 && total <= 91)) return false;
+    if (!name || !title) return nudge('goal-' + (form.dataset.id || 'new'), 'Give it an area and say what you want to finish.', (name ? 'gt-' : 'gn-') + (form.dataset.id || 'new'));
+    if (!(total >= 1 && total <= 91)) return false;
     const goals = T.goalList(state), old = state.goals[form.dataset.id];
     if (!old && goals.length >= T.MAX_GOALS) return false;
     const color = old?.color || T.GOAL_COLORS.find((c) => !goals.some((g) => g.color === c)) || T.GOAL_COLORS[0];
@@ -920,7 +932,8 @@ const FORMS = {
   },
   duty: (form, data) => {
     const title = data.title.trim();
-    if (!title || !data.date) return false;
+    if (!title) return nudge('duty', 'Write what it is first.', 'dt');
+    if (!data.date) return false;
     state.duties[newId()] = { title, date: data.date, u: Date.now() };
     hint = { k: 'duty', text: 'Added below.' };
   },
@@ -930,6 +943,7 @@ const FORMS = {
     const say = (text) => { hint = { k: 'plan', text }; render(); return false; };
     if (!d.title.trim() || !d.date) return say('Give it a name and a date first.');
     if (d.end && d.end < d.date) return say('The last day is before the date.');
+    if (d.end && T.diffDays(d.date, d.end) >= T.DAYS) return say(`One entry can run for up to ${T.DAYS} days. For something longer, add a second one.`);
     if (d.repeat && d.until && d.until < d.date) return say('"Repeat until" is before the date.');
     if (id && state.duties[id]?.gone) return say('This was removed on another device. Press Cancel, then add it again.');
     if (was && (!state.someday[was] || state.someday[was].gone)) return say('This was already moved or removed on another device. Press Cancel.');
@@ -938,6 +952,9 @@ const FORMS = {
     state.duties[key] = T.clean({ duties: { [key]: { ...d, ex: state.duties[id]?.ex, title: d.title.trim(), u: Date.now() } } }).duties[key];
     if (was) state.someday[was] = { ...state.someday[was], gone: true, u: Date.now() };
     hint = { k: 'plan', text: `Saved "${d.title.trim()}".` };
+    // Turn to the 13 weeks it is in, so it can be seen.
+    const [from, to] = trayDates();
+    if (planMode === 'dates' && !T.rounds(state.duties[key], from, to).length) trayN = trayOf(d.date);
     entry = null;
   },
   some: (form, data) => {
@@ -967,7 +984,7 @@ export function openReset() {
 }
 // Plan has its own place in the menu but shares this view, its data and its redraws.
 export function openPlan() {
-  if (tab !== 'plan') { tab = 'plan'; blankPaper = false; toTop = true; closePanel(); }
+  if (tab !== 'plan') { if (!trayN) trayN = Math.max(0, trayOf(todayKey())); tab = 'plan'; blankPaper = false; toTop = true; closePanel(); }
   render();
 }
 
@@ -1019,6 +1036,7 @@ export function mount(el) {
     else if (e.target.matches('button.ld')) dayKeys(e);
     else squareKey(e);
   });
+  document.fonts?.ready.then(() => fitText());      // text measured in the stand-in font can come out a line short
   // Refit when the view is first shown or its width changes.
   let width = 0;
   new ResizeObserver(() => { if (root.clientWidth !== width) { width = root.clientWidth; fitText(); } }).observe(root);

@@ -10,6 +10,11 @@ call firebase login
 if errorlevel 1 goto :failed
 
 echo.
+echo === Deploying the account rules, which the new pages need first ===
+call firebase deploy --only firestore:rules --project patch-ec17e
+if errorlevel 1 goto :failed
+
+echo.
 echo === Deploying hosting ===
 call firebase deploy --only hosting --project patch-ec17e
 if errorlevel 1 goto :nosite
@@ -28,7 +33,7 @@ goto :end
 
 :failed
 echo.
-echo Login failed or was cancelled.
+echo Login or the rules did not go through. Nothing was put live.
 
 :end
 echo.

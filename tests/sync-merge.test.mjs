@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeSync, replay } from '../sync-merge.js';
-const rec = (o = {}) => ({ habits: [{ id: 'a' }, { id: 'b' }], logs: {}, journal: [], ...o });
+const rec = (o = {}) => ({ habits: [{ id: 'a' }, { id: 'b' }], logs: {}, ...o });
+const AB = [{ id: 'a' }, { id: 'b' }], ids = (x) => x.habits.map((h) => h.id);
 
 test('nothing changed here: the cloud copy wins whole', () => {
   const old = rec({ logs: { d1: { habits: { a: 'missed' }, jdi: 0 } } });
-  const cloud = rec({ logs: { d1: { habits: { a: 'full' }, jdi: 3 }, d2: { habits: {}, jdi: 1 } }, journal: [{ id: 'j1' }] });
+  const cloud = rec({ logs: { d1: { habits: { a: 'full' }, jdi: 3 }, d2: { habits: {}, jdi: 1 } } });
   assert.deepEqual(replay(old, structuredClone(old), cloud), cloud);
 });
 test('a tap before the cloud arrives lands on top and keeps the rest', () => {
@@ -19,10 +20,10 @@ test('clearing a status here clears it there', () => {
   const base = rec({ logs: { d1: { habits: { a: 'full', b: 'full' } } } }), mine = rec({ logs: { d1: { habits: { b: 'full' } } } });
   assert.deepEqual(replay(base, mine, structuredClone(base)).logs.d1.habits, { b: 'full' });
 });
-test('journal: new here and new there both stay, an edit here wins, a removal here holds', () => {
-  const base = rec({ journal: [{ id: 'j1', t: 'x' }, { id: 'j2' }] }), mine = rec({ journal: [{ id: 'j3' }, { id: 'j1', t: 'y' }] });
-  const cloud = rec({ journal: [{ id: 'j4' }, { id: 'j1', t: 'x' }, { id: 'j2' }] });
-  assert.deepEqual(replay(base, mine, cloud).journal, [{ id: 'j4' }, { id: 'j1', t: 'y' }, { id: 'j3' }]);
+test('habits: new here and new there both stay, an edit here wins, a removal here holds', () => {
+  const base = rec({ habits: [{ id: 'j1', t: 'x' }, { id: 'j2' }] }), mine = rec({ habits: [{ id: 'j3' }, { id: 'j1', t: 'y' }] });
+  const cloud = rec({ habits: [{ id: 'j4' }, { id: 'j1', t: 'x' }, { id: 'j2' }] });
+  assert.deepEqual(replay(base, mine, cloud).habits, [{ id: 'j4' }, { id: 'j1', t: 'y' }, { id: 'j3' }]);
 });
 test('just opening a screen before the cloud arrives changes no counts', () => {
   const cloud = rec({ logs: { d1: { habits: { a: 'full' }, jdi: 3, snack: { sets: { row: [10, 10] }, core: 1, walk: 30, pass: {} } } } });
@@ -36,8 +37,8 @@ test('counts and sets added early are added to what the cloud has', () => {
   assert.equal(out.jdi, 4);
   assert.deepEqual(out.snack.sets.row, [10, 10, 5]);
 });
-test('a cloud copy with no logs or journal does not drop what is here', () => {
-  const base = rec({ logs: { d1: { habits: {}, jdi: 2 } }, journal: [{ id: 'j1' }] });
+test('a cloud copy with no logs does not drop what is here', () => {
+  const base = rec({ logs: { d1: { habits: {}, jdi: 2 } } });
   assert.deepEqual(replay(base, structuredClone(base), { habits: base.habits }), base);
 });
 
@@ -62,22 +63,22 @@ const day = (habits = {}, jdi = 0) => ({ habits, jdi });
 test('work done offline survives closing the app, and goes up when the connection is back', async () => {
   const w = world(rec()); let d = w.device(rec()); d.open(); d.hear();
   w.down = true;
-  d.change((r) => { r.journal.push({ id: 'j1' }); r.logs.d1 = day({ a: 'full' }, 2); });
+  d.change((r) => { r.habits.push({ id: 'j1' }); r.logs.d1 = day({ a: 'full' }, 2); });
   await d.sync.push();
   assert.match(d.notes.at(-1), /Not syncing \(unavailable\)/);
   d = d.again(); w.down = false; d.open(); d.hear();
-  assert.deepEqual(d.rec.journal, [{ id: 'j1' }]);
+  assert.deepEqual(d.rec.habits, [...AB, { id: 'j1' }]);
   await d.sync.push();
-  assert.deepEqual(w.doc.journal, [{ id: 'j1' }]); assert.equal(w.doc.logs.d1.jdi, 2);
+  assert.deepEqual(w.doc.habits, [...AB, { id: 'j1' }]); assert.equal(w.doc.logs.d1.jdi, 2);
   assert.equal(d.sync.waiting(), false); assert.equal(d.notes.at(-1), '');
 });
 test('a device that was offline for a week adds to newer work, it does not write over it', async () => {
   const w = world(rec()); const pc = w.device(rec()), phone = w.device(rec());
   pc.open(); pc.hear(); phone.open(); phone.hear();
-  phone.change((r) => { r.logs.d1 = day({ a: 'full' }); r.journal.push({ id: 'p' }); }); await phone.sync.push();
+  phone.change((r) => { r.logs.d1 = day({ a: 'full' }); r.habits.push({ id: 'p' }); }); await phone.sync.push();
   pc.change((r) => { r.logs.d1 = day({ b: 'full' }); }); await pc.sync.push();      // never heard about the phone
-  assert.deepEqual(w.doc.logs.d1.habits, { a: 'full', b: 'full' }); assert.deepEqual(w.doc.journal, [{ id: 'p' }]);
-  assert.deepEqual(pc.rec.journal, [{ id: 'p' }], 'and it shows the phone’s work');
+  assert.deepEqual(w.doc.logs.d1.habits, { a: 'full', b: 'full' }); assert.deepEqual(w.doc.habits, [...AB, { id: 'p' }]);
+  assert.deepEqual(pc.rec.habits, [...AB, { id: 'p' }], 'and it shows the phone’s work');
 });
 test('a save that landed but whose answer was lost is not counted twice', async () => {
   const w = world(rec()); let d = w.device(rec()); d.open(); d.hear();
@@ -96,18 +97,44 @@ test('a tap while a save is on its way is kept, and an older copy arriving late 
   assert.equal(d.rec.logs.d1.jdi, 2); assert.equal(w.doc.logs.d1.jdi, 1);
   await d.sync.push(); assert.equal(w.doc.logs.d1.jdi, 2);
 });
-test('fields this version does not know are kept, a deleted entry stays deleted, a new account starts from this device', async () => {
-  const w = world({ ...rec({ journal: [{ id: 'j1' }, { id: 'j2' }] }), later: { x: 1 } }), d = w.device(rec()); d.open(); d.hear();
-  assert.equal(d.rec.journal.length, 2); assert.equal(d.sync.waiting(), false, 'only listening writes nothing');
-  d.change((r) => { r.journal = r.journal.filter((e) => e.id !== 'j1'); }); await d.sync.push();
-  assert.deepEqual(w.doc.journal, [{ id: 'j2' }]); assert.deepEqual(w.doc.later, { x: 1 });
-  const n = world(null), e = n.device(rec({ journal: [{ id: 'mine' }] })); e.open(); e.hear(); await e.sync.push();
-  assert.deepEqual(n.doc.journal, [{ id: 'mine' }]);
+test('fields this version does not know are kept, a deleted habit stays deleted, a new account starts from this device', async () => {
+  const w = world({ ...rec(), later: { x: 1 } }), d = w.device(rec({ habits: [] })); d.open(); d.hear();
+  assert.equal(d.rec.habits.length, 2); assert.equal(d.sync.waiting(), false, 'only listening writes nothing');
+  d.change((r) => { r.habits = r.habits.filter((e) => e.id !== 'a'); }); await d.sync.push();
+  assert.deepEqual(w.doc.habits, [{ id: 'b' }]); assert.deepEqual(w.doc.later, { x: 1 });
+  const n = world(null), e = n.device(rec({ habits: [{ id: 'mine' }] })); e.open(); e.hear(); await e.sync.push();
+  assert.deepEqual(n.doc.habits, [{ id: 'mine' }]);
+});
+
+// ── the old journal list in the account's record: carried along, never changed by this version ──
+const OLD = [{ id: 'j1', title: 'One', content: 'Words', customTags: [{ label: 'x', category: 'tags' }] }, { id: 'j2' }];
+test('the old journal list stays word for word: listening, saving, an old window adding to it, a lost answer, a reopened app', async () => {
+  const w = world({ ...rec(), journal: OLD }); let d = w.device(rec()); d.open(); d.hear();
+  assert.ok(!('journal' in d.rec), 'it is not taken onto the screen'); assert.equal(d.sync.waiting(), false);
+  d.change((r) => { r.logs.d1 = day({ a: 'full' }); }); await d.sync.push(); assert.deepEqual(w.doc.journal, OLD);
+  w.doc.journal.push({ id: 'j3' }); d.change((r) => { r.logs.d1.jdi = 1; }); await d.sync.push();
+  assert.deepEqual(w.doc.journal, [...OLD, { id: 'j3' }], 'an entry from a window that was not updated is kept'); d.hear();
+  w.deaf = true; d.change((r) => { r.logs.d1.jdi = 2; }); await d.sync.push(); w.deaf = false; d = d.again(); d.open(); d.hear(); await d.sync.push();
+  assert.deepEqual(w.doc.journal, [...OLD, { id: 'j3' }]); assert.equal(w.doc.logs.d1.jdi, 2);
+});
+test('a sync record from the version before, with a journal in it and work unsent, never touches the list', async () => {
+  const last = { id: 'w1', mine: { ...rec(), journal: OLD } };
+  for (const base of [[], OLD, [...OLD, { id: 'gone' }]]) for (const landed of [true, false]) {
+    const box = { 'patch-sync-u1': JSON.stringify({ base: { ...rec(), journal: base }, dirty: true, last }) }, w = world({ ...rec(), journal: OLD, writes: landed ? ['w1'] : [] });
+    const d = w.device(rec({ logs: { d1: day({ a: 'full' }) } }), box); d.open(); d.hear(); await d.sync.push();
+    assert.deepEqual(w.doc.journal, OLD); assert.equal(w.doc.logs.d1.habits.a, 'full'); assert.equal(d.sync.waiting(), false);
+  }
+});
+test('no room for the sync record: the list still stays', async () => {
+  const w = world({ ...rec(), journal: OLD }), d = w.device(rec(), { 'patch-sync-u1': '"unsent"' }); d.open(); d.hear(); await d.sync.push(); assert.deepEqual(w.doc.journal, OLD); assert.equal(d.sync.waiting(), false);
+});
+test('a new account gets no old journal list, and a record without one is not given one', async () => {
+  for (const start of [null, rec()]) { const w = world(start), d = w.device(rec()); d.open(); d.hear(); d.change((r) => { r.logs.d1 = day({}, 1); }); await d.sync.push(); assert.ok(!('journal' in w.doc)); assert.equal(w.doc.logs.d1.jdi, 1); }
 });
 test('after signing out nothing more is written', async () => {
   const w = world(rec()), d = w.device(rec()); d.open(); d.hear();
-  d.change((r) => { r.journal.push({ id: 'j' }); }); d.sync.close(); await d.sync.push(); d.hear();
-  assert.deepEqual(w.doc.journal, []);
+  d.change((r) => { r.habits.push({ id: 'j' }); }); d.sync.close(); await d.sync.push(); d.hear();
+  assert.deepEqual(w.doc.habits, AB);
 });
 test('habits dragged into another order keep it, and one added elsewhere stays', () => {
   const mine = rec({ habits: [{ id: 'b' }, { id: 'a' }] }), cloud = rec({ habits: [{ id: 'a' }, { id: 'c' }, { id: 'b' }] });
@@ -135,25 +162,25 @@ test('landed without an answer, then a second try that fails, then a third: stil
 });
 test('a device out of space never turns what it could not save into a deletion', async () => {
   const w = world(rec()), box = {}; let d = w.device(rec(), box); d.open(); d.hear();
-  d.sync.stored(false);                                 // the journal below stays in memory, never on the device
-  d.change((r) => { r.journal.push({ id: 'j1' }); }); await d.sync.push();
-  assert.deepEqual(w.doc.journal, [{ id: 'j1' }]); assert.deepEqual(box, {});
+  d.sync.stored(false);                                 // the habit below stays in memory, never on the device
+  d.change((r) => { r.habits.push({ id: 'j1' }); }); await d.sync.push();
+  assert.deepEqual(w.doc.habits, [...AB, { id: 'j1' }]); assert.deepEqual(box, {});
   d.rec = clone(rec()); d = d.again(); d.open(); d.hear();
   d.change((r) => { r.logs.d1 = day({ a: 'full' }); }); await d.sync.push();
-  assert.deepEqual(w.doc.journal, [{ id: 'j1' }]); assert.deepEqual(d.rec.journal, [{ id: 'j1' }]);
+  assert.deepEqual(w.doc.habits, [...AB, { id: 'j1' }]); assert.deepEqual(d.rec.habits, [...AB, { id: 'j1' }]);
 });
-test('no room for the sync record: an entry written offline still goes up, counts are not added twice', async () => {
-  const start = rec({ logs: { d1: day({}, 2) }, journal: [{ id: 'j0' }] }), w = world(start); let r = clone(start), tight = false; const box = {};
+test('no room for the sync record: a habit added offline still goes up, counts are not added twice', async () => {
+  const start = rec({ logs: { d1: day({}, 2) }, habits: [{ id: 'j0' }] }), w = world(start); let r = clone(start), tight = false; const box = {};
   const store = { getItem: (k) => box[k] ?? null, setItem: (k, v) => { if (tight && v.length > 40) throw new Error('full'); box[k] = v; }, removeItem: (k) => { delete box[k]; } };
   const make = () => { const s = makeSync({ get: () => r, set: (n) => { r = n; }, store, wait: 1e6, retry: 1e6 }); s.open('u', async (f) => { if (w.down) throw new Error('offline'); w.doc = clone(f(clone(w.doc))); }); return s; };
   let s = make(); s.arrive(clone(w.doc)); tight = true; w.down = true;
-  r.journal.push({ id: 'new' }); s.changed(); await s.push(); s.close();
-  w.doc.journal.push({ id: 'phone' }); w.down = false; s = make(); s.arrive(clone(w.doc)); await s.push(); s.close();
-  assert.deepEqual(w.doc.journal.map((e) => e.id).sort(), ['j0', 'new', 'phone']); assert.equal(w.doc.logs.d1.jdi, 2);
+  r.habits.push({ id: 'new' }); s.changed(); await s.push(); s.close();
+  w.doc.habits.push({ id: 'phone' }); w.down = false; s = make(); s.arrive(clone(w.doc)); await s.push(); s.close();
+  assert.deepEqual(ids(w.doc).sort(), ['j0', 'new', 'phone']); assert.equal(w.doc.logs.d1.jdi, 2);
 });
 test('after a failed save, opening another account trusts no old record of it', () => {
-  const box = { 'patch-sync-b': JSON.stringify({ base: rec({ journal: [{ id: 'b1' }] }), dirty: false, last: null }) }; let r = rec();
+  const box = { 'patch-sync-b': JSON.stringify({ base: rec({ habits: [{ id: 'b1' }] }), dirty: false, last: null }) }; let r = rec();
   const s = makeSync({ get: () => r, set: (n) => { r = n; }, store: { getItem: (k) => box[k] ?? null, setItem: (k, v) => { box[k] = v; }, removeItem: (k) => { delete box[k]; } }, wait: 1e6 });
-  s.stored(false); s.open('b', async () => {}); s.arrive(rec({ journal: [{ id: 'b1' }] }));
-  assert.deepEqual(r.journal, [{ id: 'b1' }]); assert.equal(s.waiting(), false); s.close();
+  s.stored(false); s.open('b', async () => {}); s.arrive(rec({ habits: [{ id: 'b1' }] }));
+  assert.deepEqual(r.habits, [{ id: 'b1' }]); assert.equal(s.waiting(), false); s.close();
 });

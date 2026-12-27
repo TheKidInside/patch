@@ -17,7 +17,7 @@ export async function run(h) {
   const keep = (id, v) => press(`[data-act="wkleft"][data-id="${id}"][data-v="${v}"]`);
   const fits = (name) => { for (const w of phone ? [320, 375, 414] : [0]) { if (w) view().style.maxWidth = w + 'px'; const out = [...view().querySelectorAll('.t13c *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth && getComputedStyle(e).display !== 'inline' && !/INPUT/.test(e.tagName)); check(`${name} fits${w ? ' at ' + w + 'px' : ''}`, view().scrollWidth <= view().clientWidth + 1 && !out.length, out.map((e) => e.outerHTML.slice(0, 90)).join()); view().style.maxWidth = ''; } };
   const mon = () => saved().days[MON].items[0];
-  put(base(true)); await settle();
+  put(base(true)); await settle(); press('[data-act="lrtab"][data-v="day"]');
   check('on a Thursday there is no reset', !!$('[data-act="ckopen"]') && !$('[data-act="wkopen"]'));
   window.__addDays(3); window.go('t13');
   check('on Sunday morning it waits lower down, in place of the nightly check', !!$('[data-act="wkopen"]') && !$('.t13-checkcard.first') && !$('[data-act="ckopen"]'));
@@ -98,9 +98,10 @@ export async function late(h) {
   const { mode, $, text, view, press, type, check, saved, settle, sleep } = h, act = (a, v) => press(`[data-act="${a}"]${v === undefined ? '' : `[data-v="${v}"]`}`);
   const pick = (a, label) => { const b = [...view().querySelectorAll(`[data-act="${a}"]`)].find((x) => x.textContent === label); if (!b) throw new Error(`no ${label}`); b.click(); };
   const nav = document.getElementById('nav-reset'), TUE = '2027-01-26', WED = '2027-01-27';
-  put(base()); await settle();
+  const rt = (v) => press(`[data-act="lrrt"][data-v="${v}"]`);
+  put(base()); await settle(); press('[data-act="lrtab"][data-v="day"]');
   nav.click();
-  check('Reset has its own place in the menu', nav.getAttribute('aria-current') === 'page' && !!$('.t13-resetv') && !document.getElementById('nav-t13').hasAttribute('aria-current'));
+  check('Reset has its own place in the menu', nav.getAttribute('aria-current') === 'page' && !!$('.lr-reset') && !document.getElementById('nav-t13').hasAttribute('aria-current'));
   const wide = [...document.querySelectorAll('.nav-btn')].filter((b) => b.scrollWidth > b.clientWidth + 1);
   check('the menu words fit', !wide.length, wide.map((b) => b.textContent.trim()).join());
   if (/phone/.test(mode)) for (const w of [320, 360]) {
@@ -109,21 +110,21 @@ export async function late(h) {
     const out = [...bar.querySelectorAll('.nav-btn')].filter((b) => b.scrollWidth > b.clientWidth + 1); check(`the menu words fit at ${w}px`, !out.length, out.map((b) => b.textContent.trim()).join());
     bar.style.cssText = ''; bar.querySelectorAll('.nav-btn').forEach((b) => { b.style.fontSize = ''; });
   }
-  check('both are there', !!$('[data-act="ckopen"]') && !!$('[data-act="wkopen"]') && /Not done this week/.test(text()));
-  act('ckopen'); act('ckhome'); check('closing the daily leads back to Reset', !!$('.t13-resetv'));
-  act('cknumbers'); act('ckhome'); check('and so do the numbers', !!$('.t13-resetv'));
-  act('wkopen'); act('wkhome'); check('and the weekly', !!$('.t13-resetv'));
+  { const a = !!$('[data-act="ckopen"]'); rt('week'); check('both are there', a && !!$('[data-act="wkopen"]') && /Not done this week/.test(text())); rt('day'); }
+  act('ckopen'); act('ckhome'); check('closing the daily leads back to Reset', !!$('.lr-reset'));
+  act('cknumbers'); act('ckhome'); check('and so do the numbers', !!$('.lr-reset'));
+  rt('week'); act('wkopen'); act('wkhome'); check('and the weekly', !!$('.lr-reset'));
   press('[data-act="help"]'); check('it has its own guide', document.getElementById('helpTitle').textContent === 'Reset'); window.closeHelp();
-  window.go('t13'); check('13 weeks still leads home', !$('.t13-resetv')); act('ckopen'); act('ckhome'); check('from home, closing leads home', !$('.t13-resetv') && !!$('[data-act="ckopen"]'));
+  window.go('t13'); check('13 weeks still leads home', !$('.lr-reset')); act('ckopen'); act('ckhome'); check('from home, closing leads home', !$('.lr-reset') && !!$('[data-act="ckopen"]'));
 
   window.__addDays(2); nav.click();
-  check('on Saturday the weekly waits for tomorrow', /The next one is tomorrow/.test(text()) && !$('[data-act="wkopen"]') && !!$('[data-act="ckopen"]'));
+  { const a = !!$('[data-act="ckopen"]:not(:disabled)'); rt('week'); check('on Saturday the weekly waits for tomorrow', a && /The next one is tomorrow/.test(text()) && !$('[data-act="wkopen"]:not(:disabled)')); }
   window.__addDays(1); window.go('t13'); nav.click();
-  check('on Sunday only the weekly opens', !!$('[data-act="wkopen"]') && !$('[data-act="ckopen"]') && /takes its place/.test(text()));
+  { const a = !!$('[data-act="wkopen"]:not(:disabled)'); rt('day'); check('on Sunday only the weekly opens', a && !$('[data-act="ckopen"]:not(:disabled)') && /takes its place/.test(text())); rt('week'); }
   act('wkopen'); pick('wkglad', 'Full workout'); act('wkhome');
 
   // Tuesday evening: started on Sunday, finished now
-  window.__addDays(2.4); window.go('t13'); nav.click();
+  window.__addDays(2.4); window.go('t13'); nav.click(); rt('week');
   check('what was tapped on Sunday is still there', /Carry on where you stopped/.test(text()), text());
   act('wkopen'); press('[data-id="t1"][data-v="a"]'); press('[data-id="t2"][data-v="c"]'); act('wknext');
   check('it asks about tomorrow, not Monday', /When does it start tomorrow/.test(text()), text());
@@ -132,27 +133,27 @@ export async function late(h) {
   check('the must-do is on Wednesday', s.days[WED].items[0].t === 'Outline the sermon' && s.days[WED].items[0].w === 't3' && !s.days[MON], JSON.stringify(s.days));
   check('the record belongs to its Sunday', s.resets[S].d === TUE && !s.resets[TUE] && s.tactics.t1.w === S);
   check('the nightly check is still open', !s.checks[TUE]?.ok && !s.checks[S]?.ok && /Starts tomorrow, 08:00/.test(text()) && /still comes this evening/.test(text()), text());
-  act('wkhome'); check('Reset says it is done', /Done. Wednesday 08:00 Outline the sermon/.test(text()) && !!$('[data-act="ckopen"].first'), text());
-  window.__addDays(1); window.go('t13'); nav.click(); act('wkopen');
+  act('wkhome'); check('Reset says it is done', /Done. Wednesday 08:00 Outline the sermon/.test(text()), text()); rt('day'); check('and tonight’s check is due', !!$('[data-act="ckopen"].due'));
+  window.__addDays(1); window.go('t13'); nav.click(); rt('week'); act('wkopen');
   check('later it can be read, not changed', /Set for Wednesday, 08:00/.test(text()) && !$('[data-act="wkedit"]') && !$('[data-act="wkextra"]'), text());
 
   // finished on Sunday but left in the middle of a change: later it is still read only
-  act('wkhome'); window.__addDays(4 - 0.4 + 0.45); window.go('t13'); nav.click(); act('wkopen');   // Sunday the 31st, evening
+  act('wkhome'); window.__addDays(4 - 0.4 + 0.45); window.go('t13'); nav.click(); rt('week'); act('wkopen');   // Sunday the 31st, evening
   act('wktired'); type($('[data-week="job"]'), 'Sunday job'); pick('wktime', '08:00'); act('wkdone'); act('wkedit'); await settle();
-  window.go('today'); window.__addDays(2); nav.click(); act('wkopen');
+  window.go('today'); window.__addDays(2); nav.click(); rt('week'); act('wkopen');
   check('a finished reset cannot be re-dated later', /Set for Monday, 08:00/.test(text()) && !$('[data-act="wkdone"]') && !saved().resets['2027-01-31'].d, text());
 
   // the nightly check first, then a late reset the same evening
   act('wkhome'); window.__addDays(6); window.go('t13'); nav.click();                              // Monday the 8th
   act('ckopen'); act('ckarea', 'work'); type($('[data-check="l0"]'), 'Nightly job'); type($('[data-check="at"]'), '08:00');
   if ($('[data-act="ckstart"]')) { act('ckstart', 1); act('ckdrift', 0); } act('ckdone'); act('ckhome');
-  act('wkopen'); act('wktired'); type($('[data-week="job"]'), 'Late reset job'); act('wkdone'); await settle();
+  rt('week'); act('wkopen'); act('wktired'); type($('[data-week="job"]'), 'Late reset job'); act('wkdone'); await settle();
   s = saved();
   check('a late reset moves the nightly job down, not away', s.days['2027-02-09'].items[0].t === 'Late reset job' && s.days['2027-02-09'].items[1].t === 'Nightly job', JSON.stringify(s.days['2027-02-09']));
 
   // an untouched screen left open past Friday night
   act('wkhome');
-  window.__addDays(6); window.go('t13'); nav.click(); act('wkopen');   // Sunday the 14th
+  window.__addDays(6); window.go('t13'); nav.click(); rt('week'); act('wkopen');   // Sunday the 14th
   check('the next Sunday starts fresh', !!$('[data-act="wktired"]') && !$('.t13-check.dark'));
 }
 

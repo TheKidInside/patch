@@ -1,58 +1,53 @@
-# Patch (Habit Tracker) — How It Works
+# Patch: how it works
 
-A learning walkthrough of a **single-file vanilla + Firebase PWA** for daily habit
-tracking, with a per-day counter and a calendar heat view. Read it next to
-`index.html`.
+A learning walkthrough of a plain JavaScript app that runs in the browser, works offline and keeps itself in step across
+devices with Firebase. There is no build step: what is in the folder is what runs.
 
-> Skim **Part 1** (the mental model — note the whole-document sync), then **Part 2**
-> (the patterns), then the map in **Part 3**. **Part 4** traces one tap through the
-> day's log.
+> Read **Part 1** for the big picture, then the part about the screen you want to change. The map of files is in 1.1.
 
 ---
 
-## Part 0 — Run it
+## Part 0: Run it
 
-It's a PWA — deploy to Firebase Hosting or serve over http/https (Auth won't run over
-`file://`). Stack: one `index.html` (~3,300 lines, vanilla HTML+CSS+JS) using the
-**modular Firebase SDK** (Auth + Firestore) with `localStorage` fallback, plus two
-CDN libs — JSZip (backup export/import) and SortableJS (drag-reorder) — and the Inter
-font from Google Fonts (falls back to the system font offline).
-
-Look: the November 2026 redesign (design canvas "Patch Redesign"). Neutral paper ground
-`#F6F6F3`, white cards, one blue accent `#1D4ED8`, a dark "Just Do It" card. Status
-colours: Full = blue, Never Zero = light blue, Missed = orange. All colours are tokens in
-`:root` at the top of the `<style>`. The logo is `icon.svg` (a stitched-on patch with a
-check); `icon-180.png` / `icon-512.png` are full-bleed renders of it for the home screen.
+- **Try it without deploying:** `node tests/serve.mjs`, then `http://localhost:8500`. This uses your real sign-in and live data. Sign-in does not work from a file.
+- **Outside code:** Firebase (sign-in and storage), JSZip (exports), SortableJS (dragging habits) and Google Fonts. `sw.js` keeps a copy of all of them, so the app starts offline.
+- **Two looks:** the older pages use the tokens in `:root` in `index.html` (paper ground, blue `#1D4ED8`). The Long Row (`row.css`), the journal (`space.css`) and My life (`life.css`) each carry their own, under `.lr`, `.ios` and `.lf`.
 
 ---
 
-## Part 1 — The big picture
+## Part 1: The big picture
 
-### 1.1 Three data objects, one user document
+### 1.1 Three filing systems, one front desk
 
-The entire app is three things: `habits` (the list you track), `logs` (per-day
-records), and `journal`. On the cloud these are stored as **one Firestore document
-per user** — `users/{uid}` holding `{habits, logs, journal, lastUpdated}`.
+Think of an office with one front desk and three cabinets. The desk (`index.html`) signs you in, shows the menu and opens the right room. Each cabinet has its own lock and its own courier to the cloud, so trouble with one never stops the others.
 
-That single choice defines everything: a change re-saves the whole document
-(`setDoc`), and the realtime `onSnapshot` delivers the whole document back. It's the
-opposite of the sibling Stash/Nestly apps (per-item docs) — simplest possible for a
-small, single-user dataset. (See those apps' HOW_IT_WORKS for the per-item tradeoff.)
+| Cabinet | What is in it | Where it lives | Its courier |
+|---|---|---|---|
+| Habits | habit list and day logs | one record, `users/{uid}` | `sync-merge.js` |
+| 13 weeks | days, dates, tactics, checks, the chosen goals' details | one record, `users/{uid}/thirteen/state` | `thirteen.js` with `merge()` in `thirteen-core.js` |
+| Cards | journal entries, crests, all goals, visions, decisions, tags, ratings, photos | one record for each thing, `users/{uid}/{kind}/{id}` | `cards.js`, opened by `store.js` |
+
+**The rooms**
+- `thirteen.js` is the shell of the 13 weeks. Inside it: `row.js` (the Long Row, every tab), `check.js` (the nightly check), `week.js` (Sunday's reset) and Plan.
+- `journal.js` is the journal, `life.js` is My life. Habits, Calendar, Workout and Settings are still in `index.html`.
+- **Rules apart from screens:** every `*-core.js` file has no screens in it, so node can test it: `thirteen-core`, `row-core`, `journal-core`, `life-core`, `check-core`, `week-core`.
+- **Shared tools:** `ui.js` (dates, icons, `paint()`, the message bar), `speech.js` (dictation), `crests.js` (the crests), `tags.js` (the sheet that puts crests on things), `help.js` (the guide).
 
 ### 1.2 A day is a keyed log
 
 Days are addressed by `dateKey(y,m,d)` → `"2026-08-10"`. `getLog(dk)` lazily creates
-`{ habits:{}, jdi:0 }` for a day. `logs.habits[habitId]` holds that habit's **cycled
-state** for the day; `logs.jdi` is a per-day numeric counter (the **Just Do It** card —
+`{ habits:{}, jdi:0 }` for a day. `logs[day].habits[habitId]` holds that habit's **cycled
+state** for the day; `logs[day].jdi` is a per-day numeric counter (the **Just Do It** card —
 a +/- tally shown on Today, in the desktop calendar's day panel, on the phone calendar's
-"Just Do It" chip, and in the day modal). Streaks are not stored: `habitStreak(id)`
-counts back over `logs` each render.
+"Just Do It" chip, and in the day modal). Nothing counts days in a row. `habitDays(id)` counts how many of the last 30 days were Full or
+Never Zero, so one missed day costs one day and not everything.
 
 ### 1.4 One page, two layouts
 
 The same markup serves the phone and the desktop. Below 1024px it's a phone app with a
-bottom tab bar; at 1024px+ the tab bar becomes a left sidebar and pages spread into
-columns. Elements marked `.mob-only` / `.desk-only` show on one side only; `DESKTOP`
+floating bar of five buttons (13 weeks, Plan, Journal, Habits, More); at 1024px+ the bar becomes a left sidebar
+with all nine pages, and pages spread into columns. `--bar` is the room the floating bar needs at the end of
+every page that scrolls: a new page without it hides its last line. Elements marked `.mob-only` / `.desk-only` show on one side only; `DESKTOP`
 (a `matchMedia`) lets the JS ask which side it's on, and a change listener redraws the
 open view when you cross the line. The header (`renderHeader`) fills the eyebrow, title
 and the page's action buttons for whichever view is open.
@@ -75,18 +70,18 @@ resolves — no blank loading state.
 
 ### 2.1 One record, changes replayed on top
 
-`habits`, `logs` and `journal` live in one document, `users/{uid}`. Think of two people editing copies of one
+`habits` and `logs` live in one document, `users/{uid}`. Think of two people editing copies of one
 page: nobody hands in their whole page any more, they hand in only what they changed. `makeSync()` in
 `sync-merge.js` keeps the last copy both sides agreed on (`localStorage['patch-sync-<uid>']`). To save, it reads
 the cloud copy, works out what changed here since then (`replay()`), and writes both together in one transaction.
 So work done offline survives closing the app, and an old device adds to newer work instead of wiping it. Each
-write leaves an id in `writes`, so a save whose answer got lost is not counted twice.
+write leaves an id in `writes`, so a save whose answer got lost is not counted twice. The document also still holds
+the `journal` list from before the new journal. `sync-merge.js` passes it through and never changes it.
 
 ### 2.2 Render-the-active-view on snapshot
 
 The snapshot handler calls `renderActive()`, which asks which view is open and calls
-just that render (`renderToday` / `renderCalendar` / `renderJournal` / `renderWorkout` /
-`renderSettings`). One update path, minimal redraw.
+just that render (`renderToday` / `renderCalendar` / `renderWorkout` / `renderSettings`, or `draw()` of the journal and My life). One update path, minimal redraw.
 
 ### 2.3 In-code, id-based migrations
 
@@ -106,40 +101,37 @@ cycle it (`calTapDay`); on desktop you select a day (`calSelectDay`) and set eve
 in the side panel (`calSetStatus`, `calAdjJDI`). Today's desktop page also has a
 habits × days grid (`renderMonthGrid`) whose cells open the day modal.
 
-### 2.5 Backup as a first-class feature
+### 2.5 Backup
 
-`exportBackup` (JSZip) bundles the data to a downloadable file; `importBackup` reads it
-back. Because the whole state is three plain objects, backup/restore is trivial —
-another payoff of the simple data model.
+`exportBackup` writes one JSON file, version 2: `habits`, `logs`, `cards` (everything from `cards.dump()`) and `thirteen`.
+Until the old journal has been copied over, its list goes in as well. Photos are saved apart, by `exportPhotos()` in
+`journal.js`. `importBackup` puts all three cabinets back to how they were in the file, on every device: `cards.restore()`
+brings back what is in the file and marks what came later as deleted. A file from before the new journal still works: its list
+goes through `fromOld()`.
 
-### 2.6 CDN dependencies (the one caveat)
+### 2.6 Drawing without losing your place
 
-JSZip and SortableJS load from CDNs in `<head>`. That's the single external
-dependency in an otherwise self-contained file — offline-first for data, but those two
-features need the scripts to have loaded.
+`paint(el, html)` in `ui.js` changes a part of the page only when its text really changed, and puts the keyboard position
+(`data-f`) and scroll position (`data-s`) back. The box you write in is never redrawn while it is open.
 
 ---
 
-## Part 3 — The map (hot functions)
+## Part 3: The map of `index.html`
 
 Navigate `index.html` by function:
 - **Storage/auth:** `load`, `persist`, `onAuthStateChanged` handler, `onSnapshot`
   subscription, `migrateHabitNames`.
-- **Day model:** `dateKey`, `todayKey`, `getLog`, `habitStreak`.
+- **Day model:** `dateKey`, `todayKey`, `getLog`, `habitDays`.
 - **Shell:** `go(view)`, `renderHeader`, `renderActive`, `activeView`, `DESKTOP`, `ico()`
   (inline SVG icons).
 - **Today view:** `renderToday`, `cycleHabit`, `setHabit`, `adjJDI`, `renderMonthGrid`.
 - **Calendar:** `changeMonth`, `renderCalendar`, `renderDayPanel`, `calTapDay`,
   `calSelectDay`, `calSetStatus`, `calAdjJDI`, `calPickHabit`; day modal
   `openModal`/`renderModalHabits`/`cycleModalHabit`/`adjModalJDI`.
-- **Journal:** `renderJournal`, `getFilteredEntries`, `applyFilters`, selection +
-  `exportSelected`; new entry `openNewEntry`/`showStep`/`saveEntry`. On desktop
-  `placeJournalEditor` moves the entry form (`#journalStep2`) out of the modal into the
-  page's right-hand panel; `editorInline()` tells the two homes apart.
 - **Workout (daily full-body "snacks", gamified — Nov 2026):** `SNACK_EX` (7 lifts, each
   with a break trigger), `snackScore(dk)` (XP: set 1, set at limit/Boss 2, core × 2 = 3,
-  walk 2 per 10 min, Boss record +3, Full Body Clear +5; 25 XP keeps the streak, Sunday =
-  core × 2 + 30 min walk), `snackStreak`, `snackRecords`/`snackPrevBoss` (Friday Boss set
+  walk 2 per 10 min, Boss record +3, Full Body Clear +5; 25 XP makes the day count, Sunday =
+  core × 2 + 30 min walk), `snackDays`, `snackRecords`/`snackPrevBoss` (Friday Boss set
   vs the previous Boss set), `snackLogSet`/`snackRemoveSet`/`snackTogglePass`/`snackCore`/
   `snackWalk`, `renderWorkout`. Day type from `snackDayType`: Mon/Wed/Fri heavy (Fri = Boss
   fight), Tue/Thu/Sat light, Sun rest. Data lives in `logs[dk].snack =
@@ -149,25 +141,21 @@ Navigate `index.html` by function:
 - **Settings:** `renderSettings`, `renderAccount`, `addHabit`, `removeHabit`,
   `exportBackup`, `importBackup`.
 - **Reorder:** `initHabitSortable`, `reorderHabitsFromDOM` (SortableJS, Settings list).
-- `sw.js` = offline PWA shell (bump `CACHE` when the shell or icons change).
+- **What the rooms may use:** `store.app` is the list of things `index.html` lends to the new pages: the habits, a day's status, ticking the Journal habit, opening an entry, a crest or a goal. A page never reaches into another page by itself.
+- `sw.js` keeps the app for offline use. Add every new file to `ASSETS` and raise `CACHE` with each release. `tests/assets.test.mjs` fails when one is forgotten.
 
 ---
 
-## Part 4 — One tap, Today → calendar
+## Part 4: One tap, from the phone to the PC
 
-1. On Today you tap a habit → `cycleHabit(id)` reads `getLog(todayKey())` and advances
-   `logs[dk].habits[id]` to its next state.
-2. `persist()` writes `localStorage` and `setDoc`s the whole `users/{uid}` document.
-3. `renderToday` redraws the row in its new state.
-4. On your other device, `onSnapshot` fires with the updated document → replaces
-   `habits/logs/journal` → re-renders whatever view is active there.
-5. Open Calendar → `renderCalendar` reads `logs` and paints today's cell with the new
-   state (phone: in the chosen habit's month; desktop: as one bar in today's cell, and
-   in the day panel). Same data, different view.
+1. On Habits you tap a habit. `cycleHabit(id)` moves `logs[day].habits[id]` to its next state.
+2. `persist()` saves it on the device at once and tells `sync-merge.js`, which sends it a moment later.
+3. `renderToday` draws the row in its new state.
+4. On the PC the changed record arrives. What was not sent from there yet is put on top, and the open page is drawn again.
 
 ---
 
-## Part 5 — How to change things (recipes)
+## Part 5: How to change things
 
 | You want to… | Where | What to do |
 |---|---|---|
@@ -177,22 +165,21 @@ Navigate `index.html` by function:
 | Rename a habit safely | `HABIT_RENAMES` | Map its `id` → new name/icon; applies on next load |
 | Add a view | a `.view` + nav button, `VIEW_TITLES`, `renderHeader`, `renderActive` | Register it so `go()` and snapshots re-render it |
 | Change the JDI counter | `adjJDI` / `.jdi-*` CSS | It's a per-day integer in `logs[dk].jdi` |
-| Backup format | `exportBackup`/`importBackup` | Whole-state is three plain objects |
+| A new kind of card | `COLS` in `cards.js` and `firestore.rules` | Both, or saving is refused. Publish the rules first |
+| Backup format | `exportBackup`/`importBackup` | See 2.5 |
 
-**Golden rule:** it's one document per user — every write re-saves the whole thing and
-every snapshot replaces the whole thing. That simplicity is the design; don't reach for
-per-item docs unless the data outgrows it.
+**Golden rule:** something small that is counted belongs in a day's log. Something with words that you will look back at belongs on its own card.
 
 ---
 
-## Part 6 — The 13-week view (added 24 December 2026)
+## Part 6: The 13 weeks
 
 **Files:** `thirteen-core.js` (rules, no DOM), `thirteen.js` (screens and saving), `thirteen.css`.
 `index.html` only mounts it, hands it the signed-in user, and adds it to backup/restore.
 
-**What it shows:** up to four 13-week goals. A day holds one must-do and two "if there is room"
-items; a finished item tied to a goal is one step. Phone opens on Today. PC opens on Squares,
-which also holds the scoreboard and the week's tactics; Goals is the other tab.
+**What it shows:** up to three 13-week goals (`MAX_GOALS`; a fourth from before stays until you take it off). A day holds
+one must-do and two "if there is room" items; a finished item tied to a goal is one step. The phone opens on Today, the PC on
+4 weeks. The screens are in Part 7.
 
 **Plan (PC tab):** 13 weeks by 7 days, Sunday to Saturday, printed on one A4 page. Entries live in
 `duties`, with optional `kind`, `repeat`, `until`, `end`, `time` and `prep`. Think of a repeat as a
@@ -232,10 +219,53 @@ everything as new, so the backup also wins on your other devices.
 "Not syncing (permission-denied)", the live rules are older than `firestore.rules`: publish them again
 (see "Who may read what").
 
-**Tests:** `node --test tests/core.test.mjs` (rules) and `node tests/ui.mjs` (the real page in
-headless Edge with a stand-in for Firebase; add `shots` for screenshots in `tests/.out`).
-`node tests/sweep.mjs` opens every screen at ten sizes, with normal and very long names, measures what is cut off or
-cannot be reached, and saves a picture of each. It takes about two minutes for three sizes: `size=390x844 screen=plan`.
+## Part 7: The Long Row
+
+Think of one road seen from different heights. From a plane you see three years, from a hill 13 weeks, on foot today. It is the same road each time, so nothing is saved per view.
+
+- **Files:** `row-core.js` holds the rules (tested in `tests/row-core.test.mjs`). `row.js` draws the tabs inside the page that `thirteen.js` owns and uses its buttons for ticking, tactics and checks, so there is one way to finish a task.
+- **A goal has two halves.** The card, `goals/{id}`, is the goal for life: words, pillar, area, crests, habits, an aim for each year. The other half, `state.goals`, is the detail for these 13 weeks: what will be finished and what counts. `cycles['<start date>']` on the card joins them: `{ g: the 13-week goal, d: planned details, r: how it ended, n, of }`.
+- **Goals from before:** `adopt()` gives each one a card by itself. It runs only when both cabinets have heard from the cloud, or two devices would each make one.
+- **Choosing** fills one of three places. `choose()` refuses a fourth: a swap, not an extra. Taking one off keeps its details.
+- **The next 13 weeks** begin by themselves in `roll()`, with what you chose for them. If nothing was chosen, nothing moves. Every device works out the same answer, so doing it twice changes nothing.
+- **A filled box** is worked out in `marks()`: a finished task of that goal, its weekly action, or a small habit that stands in for a pillar without a goal. Nothing is saved for it.
+- **Vision and decisions** are filed under a name for each height, from `period()`: `three`, the year, the start date of the 13 weeks, `b<date>`, `w<Sunday>`, `d<day>`. The letter for the dull middle is `letter-<start>`. Ticks and answers of the longer resets are in `visions/r-…`.
+- **I need a lift** only counts and reads. Shrink is the one button that changes a goal, and it can be undone.
+- **The wheel** saves `ratings/{date}`, a number for each part of life. The latest older one is drawn dashed behind it.
+
+## Part 8: Cards, one record for each thing
+
+Think of index cards in a drawer. Each card has a number and the time it was last changed. Two drawers are put side by side by comparing card by card, and the newer card wins.
+
+- **On the device:** a small database in the browser (IndexedDB, `patch-<uid>`), one for each account. Every open window shares it and tells the others what it wrote.
+- **On each card:** `u` is when it was changed, always later than the version it replaces, so a device with a fast clock cannot win for ever. `at` is the server's own time and is what "anything new?" asks for. `gone` marks a deleted card, so other devices hear about it. `_p` (this device only) means not sent yet.
+- **Sending** reads the cloud's card inside the write. If that one is newer it is taken over, never written over.
+- **`store.js`** opens the drawer of the last account at once, before sign-in has answered, so there is something to read offline.
+- **No room, or a private window:** the note under the page title says so, and the cards stay in memory until they are sent.
+- **Photos** are one card each in `photos`, shrunk to 250 KB, fetched only when shown, and kept on the device after that.
+
+## Part 9: The journal
+
+- **An entry:** `{ date, k: kind, title, text, crests, star, ans, photo, t }`. `k` is `journal`, `memory`, `gratitude` or `prayer`.
+- **Suggestions** (`dayHeard`, `kindHeard`, `crestsHeard` in `journal-core.js`) only offer. Nothing is filed until you tap it.
+- **The Journal tick:** saving an entry marks `h-journal` Full for its date. Deleting the last entry of that date takes it off again, but only if it is still Full. A tick that got lost on the way is put back when the entry arrives on another device, for the last 7 days.
+- **What you are grateful for** in the nightly check shows in the journal as well. It stays in the check, so there it can only be read.
+- **The old journal:** think of moving house. `keepUnsent()` first puts aside what this device never sent. `moveOld()` then copies the old list card by card and never changes it. The move counts as done only when `allThere()` has compared every entry. Until then the old entries are shown to read. Settings still has "Read the old journal".
+
+## Part 10: My life and the crests
+
+- **A crest** is a card in `crests`. `crests.js` holds the first ones; they are shown, not saved, until you change one, so a new device cannot rename yours. `state` is empty for a part of life, or `now`, `resting` or `want` for a hobby. `off` is a retired one.
+- **Two pictures of each:** `chip()` draws the small one, `big()` shows the painted one from `crests/`. A crest you add has only the small one.
+- **Crests on things** are cards in `tags`, so the 13 weeks record does not grow: `t-<day>-<words>` for a task, `d-<id>` for a date, `h-<id>` for a habit, `s-<day>-<crest>` for a hobby you did. A task without its own takes its goal's.
+- **The story so far** is worked out by `story()` in `life-core.js` from the calendar, finished tasks, habits and entries. It is not saved anywhere.
+
+## Tests
+
+- `node --test tests/*.test.mjs`: the rules, both couriers, the device store and the offline list. A few seconds.
+- `node tests/sync-fuzz.mjs` and `node tests/cards-fuzz.mjs`: thousands of random stories with lost answers and closed apps. Nothing may be lost or counted twice.
+- `node tests/rules.mjs`: `firestore.rules` in Google's own emulator on this computer. Needs Java.
+- `node tests/ui.mjs`: the real page in Edge, used like a person would, with a stand-in for Firebase (`tests/stub.js`). `node tests/ui.mjs patch` runs only the runs with that in their name; `shots` saves pictures in `tests/.out`.
+- `node tests/sweep.mjs`: opens every screen at ten sizes, with normal and very long words, and measures what is cut off, too small to tap, or hidden behind the bar. One size and one page: `size=390x844 screen=journal data=normal`.
 
 ## Signing in, and why the button waits
 
@@ -273,7 +303,7 @@ Think of two doors into one room. The 13 weeks and Plan buttons both open `#view
 
 ## Who may read what
 
-`firestore.rules` is the source for the Firestore rules. Publish with `firebase deploy --only firestore:rules`. Each signed-in person can reach only their own `users/{uid}` record and the 13-week record under it. The `inviteCodes` and `sharedBabies` blocks are leftovers from the baby app and are open to any signed-in person; Patch does not use them.
+`firestore.rules` is the source for the Firestore rules. The cards may only be written with their own id and the server's own time, a photo has a size limit, and no card can be removed for real. Publish with `firebase deploy --only firestore:rules`. Publish them before the app whenever a new kind of card is added. Each signed-in person can reach only their own `users/{uid}` record and what is under it. The `inviteCodes` and `sharedBabies` blocks are leftovers from the baby app and are open to any signed-in person; Patch does not use them.
 
 ### The nightly check (27 December 2026)
 
@@ -298,6 +328,6 @@ The nightly check is the daily glance at the dashboard; this is the weekly stop 
 - **What it changes:** a kept tactic moves to this week, a dropped one is flagged as gone, a missing date becomes a duty, and Monday's must-do goes through `planNext()`. It all happens on Done, so closing half way changes nothing.
 - **Changing answers:** decided tactics stay in the list through `v`, so Drop can go back to Keep.
 - **Nothing gets stranded:** leftovers go back to the last full reset, four weeks at most. The two-tap version moves only the job you picked.
-- **The Reset page:** `go('reset')` opens it through `Thirteen.openReset()`, like Plan. `status()` in `check.js` and `week.js` says what each row can do. `openScreen()` remembers where a check was opened from, so Close leads back there.
+- **The Reset page:** `go('reset')` opens the Reset tab of the Long Row through `Thirteen.openReset()`. `status()` in `check.js` and `week.js` says what each row can do. `openScreen()` remembers where a check was opened from, so Close leads back there.
 - **Done late:** Monday to Friday, `d` holds the day it was done. The must-do goes to the next day, and the nightly check still comes.
 - **How sure** (0 to 10) was asked in both checks until 27 December 2026. Old `sure` and `fix` values are kept but no longer shown.

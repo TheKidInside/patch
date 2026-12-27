@@ -13,7 +13,7 @@
 export const DAYS = 91;
 export const WEEKS = 13;
 export const DEFAULT_START = '2027-01-03';
-export const MAX_GOALS = 4;
+export const MAX_GOALS = 3;            // an existing fourth stays until its cycle ends
 export const GOAL_COLORS = ['#58A6FF', '#F2B134', '#BC8CFF', '#FF8FAB'];
 
 export function emptyState() {
@@ -140,6 +140,8 @@ export function weekInfo(state, key) {
 }
 // The year most of the cycle falls in.
 export const cycleYear = (state) => keyAt(state, 45).slice(0, 4);
+// The same while a cycle runs. Once it is over and nothing new was chosen, the year goes on by itself.
+export const yearNow = (state, today) => (dayIndex(state, today) < DAYS ? cycleYear(state) : today.slice(0, 4));
 export const tacticDone = (state, id) => Object.values(state.days).some((d) => d.items.some((it) => it.w === id && it.done));
 export function tacticsFor(state, sunday) {
   return Object.entries(state.tactics).filter(([, t]) => !t.gone && t.w === sunday).sort((a, b) => (a[0] < b[0] ? -1 : 1))

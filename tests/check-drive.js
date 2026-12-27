@@ -12,7 +12,7 @@ export async function run(h) {
   const act = (a, v) => press(`[data-act="${a}"]${v === undefined ? '' : `[data-v="${v}"]`}`);
   const pick = (a, label) => { const b = [...view().querySelectorAll(`[data-act="${a}"]`)].find((x) => x.textContent === label); if (!b) throw new Error(`no ${label}`); b.click(); };
   const fits = (name) => { for (const w of phone ? [320, 375, 414] : [0]) { if (w) view().style.maxWidth = w + 'px'; const out = [...view().querySelectorAll('.t13c *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth && getComputedStyle(e).display !== 'inline' && !/INPUT/.test(e.tagName)); check(`${name} fits${w ? ' at ' + w + 'px' : ''}`, view().scrollWidth <= view().clientWidth + 1 && !out.length, out.map((e) => e.outerHTML.slice(0, 90)).join()); view().style.maxWidth = ''; } };
-  put(base()); await settle();
+  put(base()); await settle(); press('[data-act="lrtab"][data-v="day"]');
 
   // morning
   check('by day the check waits lower down', !!$('.t13-checkcard') && !$('.t13-checkcard.first'));
@@ -129,7 +129,7 @@ export async function run(h) {
 
   act('ckgo'); act('ckhome'); window.__addDays(3 / 1440); await sleep(1300);
   check('home stops saying Back to the timer when time is up', /Started ✓/.test(text()) && !/Back to the timer/.test(text()));
-  if (!phone) { press('[data-tab="home"]'); check('the squares have a way in', !!$('.t13-checkcard')); window.go('t13'); }
+  if (!phone) { press('[data-act="lrtab"][data-v="reset"]'); check('Reset has a way in', !!$('[data-act="ckopen"]')); press('[data-act="lrtab"][data-v="day"]'); }
 
   // nothing planned
   const e = JSON.parse(JSON.stringify(saved())); e.days[N].items[0] = { t: '', g: '', done: false, u: Date.now() + 5 }; put(e); await settle();

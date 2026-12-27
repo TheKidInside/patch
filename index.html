@@ -27,6 +27,7 @@
   <link rel="manifest" href="manifest.json">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
   <title>Patch</title>
   <style>
     :root {
@@ -193,30 +194,50 @@
     .view.active { display: flex; }
     .wrap { width: 100%; }
 
-    .today-scroll, .cal-scroll-area, .journal-scroll, .settings-scroll, .workout-scroll {
+    .today-scroll, .cal-scroll-area, .settings-scroll, .workout-scroll {
       flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
-      padding: 2px 20px 24px;
+      padding: 2px 20px calc(var(--bar) + 8px);
     }
 
     /* Bottom nav (phone) → left sidebar (desktop) */
+    :root { --bar: calc(env(safe-area-inset-bottom, 0px) + 92px); }      /* room the floating bar needs at the end of a page */
     .bottom-nav {
-      flex-shrink: 0;
-      display: grid; grid-template-columns: repeat(8, minmax(0, 1fr));
-      background: var(--card);
-      border-top: 1px solid var(--border);
-      padding: 8px 8px max(env(safe-area-inset-bottom, 0px), 10px);
+      position: fixed; z-index: 100; left: 50%; transform: translateX(-50%);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+      width: calc(100% - 32px); max-width: 448px;
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+      padding: 4px; border-radius: 34px;
+      background: rgba(255,255,255,.8);
+      -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9);
+      box-shadow: 0 0 0 .5px rgba(0,0,0,.09), 0 8px 30px rgba(0,0,0,.14);
+      transition: width .25s cubic-bezier(.32,.72,0,1);
     }
+    /* The journal's round + stands beside the bar. */
+    @media (max-width: 1023.98px) {
+      body[data-view="journal"] .bottom-nav { left: max(16px, calc(50% - 224px)); transform: none; width: calc(100% - 106px); max-width: 374px; }
+      .desk-nav { display: none !important; }
+      .kbup .bottom-nav { display: none; }
+    }
+    @media (min-width: 1024px) { :root { --bar: 0px; } .mob-nav { display: none !important; } }
     .nav-links { display: contents; }
     .nav-brand, .nav-foot { display: none; }
     .nav-btn {
-      border: 0; background: none; min-height: 48px;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-      color: var(--muted); font-size: 11px; font-weight: 500; transition: color .15s, background .15s;
+      border: 0; background: none; min-height: 56px; border-radius: 28px; padding: 0 2px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      color: var(--text); font-size: 11px; font-weight: 500; white-space: nowrap; transition: color .15s, background .15s;
     }
-    .nav-btn svg { width: 22px; height: 22px; }
-    @media (max-width: 400px) { .bottom-nav { padding-left: 2px; padding-right: 2px; } .nav-btn { font-size: 10px; } }
-    @media (max-width: 350px) { .nav-btn { font-size: 9px; padding: 0; white-space: nowrap; letter-spacing: -.02em; } }
-    .nav-btn.active { color: var(--accent); font-weight: 600; }
+    .nav-btn svg { width: 24px; height: 24px; }
+    @media (max-width: 360px) { .nav-btn { font-size: 10px; letter-spacing: -.02em; } }
+    .nav-btn.active { color: var(--accent); background: rgba(118,118,128,.14); font-weight: 600; }
+    .wkt-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 0 16px; font-size: 15px; font-weight: 600; text-align: left; color: var(--text); }
+    .wkt-link span { flex: 1; } .wkt-link svg { color: var(--accent); }
+    .more-sheet { border-radius: 38px 38px 0 0; }
+    .more-list { padding: 8px 16px 12px; overflow-y: auto; }
+    .more-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 0 12px; border: 0; border-radius: 18px; background: none; color: var(--text); font-size: 17px; font-weight: 500; text-align: left; }
+    .more-row svg { width: 24px; height: 24px; color: var(--accent); flex: none; }
+    .more-row.active { background: var(--accent-bg); }
+    .old-entry { padding: 14px 0; border-top: 1px solid var(--line-2); overflow-wrap: anywhere; }
+    .old-entry b { display: block; font-size: 16px; } .old-entry span { font-size: 13px; color: var(--muted); } .old-entry p { white-space: pre-line; font-size: 15px; line-height: 1.5; margin-top: 6px; }
 
     /* ── TODAY ── */
     .today-wrap { display: flex; flex-direction: column; gap: 16px; }
@@ -496,196 +517,6 @@
       font-size: 15px; font-weight: 600; color: var(--danger);
     }
 
-    /* ── JOURNAL ── */
-    .journal-view-wrap { flex: 1; min-height: 0; overflow: hidden; position: relative; display: flex; flex-direction: column; }
-    .journal-scroll { padding-bottom: 96px; }
-    .journal-cols { display: flex; flex-direction: column; gap: 14px; }
-    .journal-list-panel { display: flex; flex-direction: column; gap: 14px; }
-    .jl-tools { display: flex; flex-direction: column; gap: 12px; }
-    .search-box {
-      display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px;
-      background: var(--card); border: 1px solid var(--border); border-radius: 10px; color: var(--muted);
-    }
-    .search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-    .search-input { flex: 1; min-width: 0; border: 0; outline: none; font-size: 15px; color: var(--text); background: transparent; }
-    .cat-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-    .cat-tab {
-      flex: 1; min-height: 36px; border-radius: 18px; font-size: 13px; font-weight: 500;
-      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
-    }
-    .cat-tab.active { background: var(--ink); border-color: var(--ink); color: #fff; }
-    .tag-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .tag-filter-chips:empty { display: none; }
-    .filter-chip {
-      min-height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 14px;
-      font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid transparent; transition: border-color .12s, opacity .12s; opacity: .8;
-    }
-    .filter-chip.active { opacity: 1; border-color: currentColor; }
-
-    .bulk-export-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 8px 8px 14px; background: var(--accent-bg); border-radius: 10px;
-    }
-    .bulk-count { font-size: 13px; font-weight: 600; color: var(--accent-dk); }
-    .bulk-export-btn { min-height: 36px; padding: 0 12px; border: 0; background: var(--accent); border-radius: 8px; font-size: 13px; font-weight: 600; color: #fff; display: inline-flex; align-items: center; gap: 6px; }
-    .bulk-export-btn:disabled { opacity: .45; cursor: not-allowed; }
-
-    #journalList { display: flex; flex-direction: column; gap: 10px; }
-    .entry-card {
-      display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left;
-      padding: 14px; border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--border);
-      cursor: pointer; transition: transform .1s;
-    }
-    .entry-card:active { transform: scale(.99); }
-    .entry-card.selected { background: var(--accent-bg-2); border-color: var(--accent); }
-    .entry-card-check {
-      flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 6px;
-      display: grid; place-items: center; background: var(--card); border: 1.5px solid var(--none-bd); color: #fff;
-    }
-    .entry-card.selected .entry-card-check { background: var(--accent); border-color: var(--accent); }
-    .entry-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-    .entry-card-top { display: flex; justify-content: space-between; gap: 8px; }
-    .entry-title   { font-size: 15px; font-weight: 600; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
-    .entry-date    { font-size: 12px; color: var(--muted); white-space: nowrap; }
-    .entry-preview {
-      font-size: 13px; line-height: 1.45; color: var(--body);
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    }
-    .entry-tags { font-size: 12px; font-weight: 500; color: var(--accent); overflow-wrap: anywhere; }
-    .exported-badge { color: var(--muted); }
-
-    .journal-fab {
-      position: absolute; right: 20px; bottom: 18px; z-index: 50;
-      min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 20px;
-      border: 0; border-radius: 26px; background: var(--accent); color: #fff;
-      font-size: 15px; font-weight: 600; box-shadow: 0 6px 16px rgba(29,78,216,.28);
-      transition: transform .1s;
-    }
-    .journal-fab:active { transform: scale(.96); }
-
-    /* Tag pills (entry detail + editor) */
-    .entry-tag-pill, .ctag-pill {
-      display: inline-flex; align-items: center; gap: 4px; min-height: 28px;
-      padding: 0 10px; border-radius: 14px; font-size: 12px; font-weight: 600;
-    }
-    .tag-ideas      { background: var(--accent-bg); color: var(--accent-dk); }
-    .tag-lessons    { background: #E8F3EC; color: #1F5C3B; }
-    .tag-processing { background: var(--missed-bg); color: var(--missed-txt); }
-    .tag-log        { background: var(--amber-bg); color: var(--amber-txt); }
-    .ctag-tags      { background: var(--accent-bg); color: var(--accent-dk); }
-    .ctag-topics    { background: #E6F2EF; color: #1F4D45; }
-    .ctag-people    { background: #FBF1E9; color: #8A3A12; }
-    .ctag-remove { background: none; border: none; font-size: 15px; line-height: 1; padding: 0 0 0 2px; opacity: .6; }
-    .ctag-remove:hover { opacity: 1; }
-    .custom-tags-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; min-height: 0; }
-    .custom-tags-row:empty { display: none; }
-
-    .add-tag-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
-    .tag-cat-select, .tag-label-input {
-      min-height: 40px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--card); outline: none;
-    }
-    .tag-cat-select { padding: 0 8px; font-size: 13px; font-weight: 500; flex-shrink: 0; }
-    .tag-label-input { flex: 1; min-width: 0; padding: 0 12px; font-size: 14px; }
-    .tag-cat-select:focus, .tag-label-input:focus { border-color: var(--accent); }
-    .tag-add-btn {
-      width: 40px; height: 40px; border-radius: 8px; border: 1px dashed var(--none-bd); background: var(--card);
-      color: var(--text-2); display: grid; place-items: center; flex-shrink: 0;
-    }
-    .tag-add-btn:hover { border-style: solid; }
-    .tags-section-lbl { font-size: 13px; font-weight: 600; margin-top: 18px; }
-
-    /* New entry: prompt list (phone step 1) */
-    .prompt-list { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 8px; }
-    .prompt-card {
-      width: 100%; text-align: left;
-      background: var(--card); border: 1px solid var(--border); border-radius: var(--r-sm);
-      padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: border-color .12s;
-    }
-    .prompt-card:hover { border-color: var(--accent-bd); }
-    .prompt-card:active { transform: scale(.99); }
-    .prompt-text { font-size: 15px; font-weight: 600; }
-    .prompt-tag  { font-size: 12px; color: var(--muted); }
-
-    /* New entry: form (phone step 2, desktop inline panel) */
-    .step-header { display: flex; align-items: center; padding: 8px 12px 0; flex-shrink: 0; }
-    .step-back { width: 44px; height: 44px; border: 0; background: none; border-radius: 10px; display: grid; place-items: center; color: var(--text-2); }
-    .step-title { font-size: 15px; font-weight: 600; flex: 1; text-align: center; }
-    .step-spacer { width: 44px; }
-    .lang-row { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 4px 16px 10px; }
-    .lang-row-lbl { font-size: 12px; color: var(--muted); }
-    .lang-toggle { display: flex; padding: 3px; background: var(--sunk); border-radius: 8px; gap: 2px; }
-    .lang-btn { min-height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; font-size: 12px; font-weight: 500; color: var(--body); }
-    .lang-btn.active { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(17,24,39,.1); }
-    .record-area { flex: 1; overflow-y: auto; padding: 0 16px 12px; display: flex; flex-direction: column; gap: 6px; }
-    .field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
-    .field-row:first-child { margin-top: 0; }
-    .field-lbl { font-size: 13px; font-weight: 600; color: var(--text); }
-    .field-hint { font-size: 12px; color: var(--muted); }
-    .prompt-input-box, .title-input-box, .date-input {
-      width: 100%; min-height: 44px; padding: 0 12px; font-size: 15px;
-      border: 1px solid var(--border-2); border-radius: 8px; background: var(--card); outline: none;
-    }
-    .prompt-input-box { font-style: italic; }
-    .prompt-input-box:focus, .title-input-box:focus, .date-input:focus, .transcript-box:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-    .prompt-chips { display: none; flex-wrap: wrap; gap: 6px; }
-    .prompt-chip { min-height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--border); background: var(--card); font-size: 12px; font-weight: 500; color: var(--text-2); }
-    .prompt-chip:hover { border-color: var(--accent-bd); color: var(--accent-dk); }
-    .field-input { position: relative; display: block; }
-    .field-input .title-input-box { padding-right: 48px; }
-    .field-input .field-mic-btn { position: absolute; top: 6px; right: 6px; }
-    .textarea-wrap { position: relative; display: block; }
-    .transcript-box {
-      width: 100%; min-height: 150px; padding: 12px 52px 12px 12px;
-      border: 1px solid var(--border-2); border-radius: 8px; background: var(--card);
-      font-size: 15px; line-height: 1.6; resize: vertical; outline: none; display: block;
-    }
-    .transcript-box.listening, .title-input-box.listening { border-color: var(--rec); box-shadow: 0 0 0 3px #FDE2E2; }
-    .field-mic-btn {
-      width: 32px; height: 32px; border: 0; border-radius: 6px; background: var(--sunk); color: var(--text-2);
-      display: grid; place-items: center; transition: background .15s;
-    }
-    #contentMicBtn { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 8px; background: var(--ink); color: #fff; }
-    .field-mic-btn.recording, #contentMicBtn.recording { background: var(--rec); color: #fff; animation: pulse-rec 1.2s infinite; }
-    .field-mic-btn.paused, #contentMicBtn.paused { background: var(--missed); color: #fff; animation: none; }
-    @keyframes pulse-rec { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,.45); } 50% { box-shadow: 0 0 0 6px rgba(220,38,38,0); } }
-    .record-hint { font-size: 12px; color: var(--muted); }
-    .record-controls { display: flex; justify-content: flex-start; }
-    .stop-btn {
-      min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #F5C2BC; background: var(--danger-bg); color: var(--danger);
-      display: none; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;
-    }
-    .entry-actions { display: flex; gap: 10px; padding: 10px 16px 14px; flex-shrink: 0; }
-    .entry-actions .btn-outline { min-height: 48px; }
-    .journal-save-btn { flex: 1; min-height: 48px; border-radius: var(--r-sm); font-size: 15px; }
-
-    /* Entry detail modal */
-    .detail-tag-wrap  { margin-bottom: 6px; }
-    .detail-tag-wrap:empty { display: none; }
-    .detail-title     { overflow-wrap: anywhere; font-size: 20px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
-    .detail-meta      { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .detail-content   { font-size: 15px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
-    .detail-actions   { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-    .detail-actions .btn-outline { flex: 1; min-width: 0; min-height: 44px; padding: 0 8px; }
-    .detail-actions .del-entry-btn { flex: none; }
-    .del-entry-btn {
-      min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #F5C2BC; background: var(--danger-bg);
-      color: var(--danger); display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500;
-    }
-    .edit-textarea {
-      width: 100%; min-height: 180px; padding: 12px; border: 1px solid var(--border-2); border-radius: 8px;
-      background: var(--card); font-size: 15px; line-height: 1.65; outline: none; resize: vertical;
-    }
-    .edit-title-lbl { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
-    .edit-title-lbl:first-child { margin-top: 0; }
-    .edit-title-input {
-      width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-2); border-radius: 8px;
-      background: var(--card); font-size: 15px; outline: none;
-    }
-    .edit-textarea:focus, .edit-title-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-    .edit-actions { display: flex; gap: 8px; margin-top: 16px; }
-    .edit-actions .btn-primary { flex: 1; min-height: 46px; }
-    .edit-actions .btn-outline { min-height: 46px; }
-
     /* ── WORKOUT ── */
     #view-workout { position: relative; }
     .wkt-wrap { display: flex; flex-direction: column; gap: 14px; }
@@ -731,7 +562,7 @@
     .set-check.checked { background: var(--accent); border-color: var(--accent); color: #fff; }
     .set-row.done .stp-val { color: var(--muted); }
     .wkt-finisher { text-align: center; font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
-    .wkt-action-bar { flex-shrink: 0; padding: 10px 20px 12px; background: var(--bg); border-top: 1px solid var(--border); }
+    .wkt-action-bar { flex-shrink: 0; padding: 10px 20px calc(var(--bar) + 4px); background: var(--bg); border-top: 1px solid var(--border); }
     .wkt-start-btn {
       width: 100%; min-height: 48px; background: var(--accent); color: #fff; border: none; border-radius: var(--r-sm);
       font-size: 15px; font-weight: 600;
@@ -854,6 +685,8 @@
 
       /* Sidebar */
       .bottom-nav {
+        position: static; transform: none; max-width: none; border-radius: 0; background: var(--card); box-shadow: none;
+        -webkit-backdrop-filter: none; backdrop-filter: none;
         order: -1; width: 248px; flex-shrink: 0;
         display: flex; flex-direction: column; gap: 28px;
         padding: 28px 20px 24px; border-top: 0; border-right: 1px solid var(--border);
@@ -885,7 +718,7 @@
       /* Header + content column */
       .header { width: 100%; max-width: 1200px; margin: 0 auto; padding: 32px 40px 24px; flex-wrap: wrap; }
       .header-title { font-size: 30px; }
-      .today-scroll, .cal-scroll-area, .journal-scroll, .settings-scroll, .workout-scroll { padding: 2px 40px 48px; }
+      .today-scroll, .cal-scroll-area, .settings-scroll, .workout-scroll { padding: 2px 40px 48px; }
       .wrap { max-width: 1120px; margin: 0 auto; }
       .card { border-radius: 12px; }
 
@@ -920,44 +753,6 @@
       .cal-card { flex: 999 1 560px; min-width: 0; padding: 20px; gap: 14px; }
       .cal-grid { gap: 8px; }
       .day-panel { flex: 1 1 320px; min-width: 0; }
-
-      /* Journal: list panel + inline editor */
-      .journal-scroll { padding-bottom: 48px; }
-      .journal-cols { flex-direction: row; align-items: flex-start; gap: 16px; }
-      .journal-list-panel {
-        flex: 1 1 340px; min-width: 0; gap: 0;
-        background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
-      }
-      .jl-tools { padding: 16px; border-bottom: 1px solid var(--line-2); }
-      .search-box { min-height: 40px; border-radius: 8px; }
-      .search-input { font-size: 14px; }
-      .cat-tab { flex: none; min-height: 32px; padding: 0 12px; border-radius: 16px; }
-      .bulk-export-bar { border-radius: 0; background: var(--accent-bg-2); border-bottom: 1px solid #E0E7FB; padding: 10px 16px; }
-      #journalList { gap: 0; }
-      .entry-card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 16px; }
-      .entry-card:hover { background: #FAFAF8; }
-      .entry-card.selected { box-shadow: inset 3px 0 0 var(--accent); }
-      .entry-card:active { transform: none; }
-      .entry-title { font-size: 14px; }
-      .entry-preview { -webkit-line-clamp: 1; }
-      #journalList .empty { padding: 32px 16px; }
-      .journal-editor-panel {
-        position: relative; flex: 999 1 520px; min-width: 0;
-        background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-        display: flex; flex-direction: column;
-      }
-      .jep-head { padding: 16px 24px; border-bottom: 1px solid var(--line-2); }
-      .jep-head h2 { font-size: 16px; font-weight: 600; }
-      #journalEditorSlot #journalStep2 { flex: 1; }
-      #journalEditorSlot .step-header { display: none; }
-      #journalEditorSlot .lang-row { position: absolute; top: 9px; right: 20px; padding: 0; }
-      #journalEditorSlot .record-area { padding: 20px 24px 4px; overflow: visible; }
-      #journalEditorSlot .field-pair { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-      #journalEditorSlot .prompt-chips { display: flex; }
-      #journalEditorSlot .entry-actions { padding: 16px 24px; border-top: 1px solid var(--line-2); justify-content: flex-end; }
-      #journalEditorSlot .journal-save-btn { flex: none; min-height: 40px; padding: 0 18px; border-radius: 8px; font-size: 14px; }
-      #journalEditorSlot .entry-actions .btn-outline { min-height: 40px; }
-      #journalEditorSlot .transcript-box { min-height: 220px; }
 
       /* Workout */
       .wkt-wrap { gap: 24px; }
@@ -1018,7 +813,7 @@
        or swipe-back. Pinch zoom is blocked by the viewport tag and a script in <head>. */
     html, body { overscroll-behavior: none; touch-action: manipulation; }
     body * { overscroll-behavior: none; }  /* every inner scroller: no bounce, no scroll chaining */
-    .today-scroll, .cal-scroll-area, .settings-scroll, .journal-scroll, .record-area, .workout-scroll, .modal-body, .login { touch-action: pan-y; overflow-x: clip; }
+    .today-scroll, .cal-scroll-area, .settings-scroll, .workout-scroll, .modal-body, .login { touch-action: pan-y; overflow-x: clip; }
     .chips, .mgrid-wrap { touch-action: pan-x pan-y; }
 
     /* phones: bigger things to tap */
@@ -1040,6 +835,9 @@
       .ms-lbl { white-space: normal; }
     }
   </style>
+  <link rel="stylesheet" href="space.css">
+  <link rel="stylesheet" href="row.css">
+  <link rel="stylesheet" href="life.css">
   <link rel="stylesheet" href="thirteen.css">
   <link rel="stylesheet" href="check.css">
   <style>
@@ -1114,6 +912,7 @@
           </div>
 
           <p class="cycle-hint mob-only">Full → Never Zero → Missed → Clear</p>
+          <button type="button" class="card wkt-link mob-only" onclick="go('workout')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg><span>Today's workout</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
 
           <section class="card month-card desk-only" aria-labelledby="gridH">
             <div class="month-card-head">
@@ -1163,41 +962,9 @@
       </div>
     </div>
 
-    <!-- JOURNAL VIEW -->
-    <div class="view" id="view-journal">
-      <div class="journal-view-wrap">
-        <div class="journal-scroll">
-          <div class="wrap journal-cols">
-            <section class="journal-list-panel" aria-label="Entries">
-              <div class="jl-tools">
-                <label class="search-box">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-                  <span class="sr-only">Search entries</span>
-                  <input type="search" class="search-input" id="searchInput" placeholder="Search entries" oninput="applyFilters()">
-                </label>
-                <div class="cat-tabs" role="group" aria-label="Filter entries">
-                  <button type="button" class="cat-tab active" aria-pressed="true" onclick="setCatFilter('all')">All</button>
-                  <button type="button" class="cat-tab" aria-pressed="false" onclick="setCatFilter('tags')">Tags</button>
-                  <button type="button" class="cat-tab" aria-pressed="false" onclick="setCatFilter('topics')">Topics</button>
-                  <button type="button" class="cat-tab" aria-pressed="false" onclick="setCatFilter('people')">People</button>
-                </div>
-                <div class="tag-filter-chips" id="tagFilterChips"></div>
-              </div>
-              <div class="bulk-export-bar" id="bulkExportBar" style="display:none">
-                <span class="bulk-count" id="bulkCount">0 selected</span>
-                <button type="button" class="bulk-export-btn" id="bulkExportBtn" onclick="exportSelected()" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export ZIP</button>
-              </div>
-              <div id="journalList"></div>
-            </section>
-            <section class="journal-editor-panel desk-only" aria-labelledby="edH">
-              <div class="jep-head"><h2 id="edH">New entry</h2></div>
-              <div id="journalEditorSlot"></div>
-            </section>
-          </div>
-        </div>
-        <button type="button" class="journal-fab mob-only" onclick="openNewEntry()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New entry</button>
-      </div>
-    </div>
+    <!-- JOURNAL VIEW (journal.js) and MY LIFE (life.js) -->
+    <div class="view" id="view-journal"></div>
+    <div class="view" id="view-life"></div>
 
     <!-- SETTINGS VIEW -->
     <div class="view" id="view-settings">
@@ -1241,6 +1008,14 @@
                 <button type="button" class="btn-outline" onclick="document.getElementById('importFile').click()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>Import</button>
               </div>
             </section>
+            <section class="set-section" aria-labelledby="jrnH">
+              <h2 class="set-label" id="jrnH">Journal</h2>
+              <div class="card set-card">
+                <button type="button" class="set-row-btn" onclick="exportPhotos()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.5h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM4 17.5l5-4 3 2.5 4.5-4.5 4 4"/></svg>Export photos</button>
+                <button type="button" class="set-row-btn" onclick="openOld()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10.5"/></svg>Read the old journal</button>
+              </div>
+              <p class="set-note">Photos are saved as their own file. The backup holds everything else.</p>
+            </section>
             <button type="button" class="signout-btn mob-only" onclick="doSignOut()">Sign out</button>
           </div>
         </div>
@@ -1264,7 +1039,7 @@
       <div><b>Patch</b><span>Habit &amp; identity tracker</span></div>
     </div>
     <div class="nav-links">
-      <button type="button" class="nav-btn active" id="nav-t13" aria-current="page" onclick="go('t13')">
+      <button type="button" class="nav-btn active" id="nav-t13" aria-current="page" onclick="go('t13', true)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h12"/><circle cx="4" cy="6" r="1.6"/><circle cx="20" cy="20" r="1.6"/></svg>
         13 weeks
       </button>
@@ -1272,7 +1047,15 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 14.5h16M9.5 3.5v17M15 3.5v17"/></svg>
         Plan
       </button>
-      <button type="button" class="nav-btn" id="nav-reset" onclick="go('reset')">
+      <button type="button" class="nav-btn desk-nav" id="nav-life" onclick="go('life')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-2 1.5-5 2-8 1.5V12c0 5 4 7.5 8 9.5 4-2 8-4.5 8-9.5V4.5C17 5 14 4.5 12 3z"/></svg>
+        My life
+      </button>
+      <button type="button" class="nav-btn" id="nav-journal" onclick="go('journal')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10.5"/></svg>
+        Journal
+      </button>
+      <button type="button" class="nav-btn desk-nav" id="nav-reset" onclick="go('reset')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 8.8"/><path d="M4.5 4.3v4.5H9"/></svg>
         Reset
       </button>
@@ -1280,21 +1063,21 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
         Habits
       </button>
-      <button type="button" class="nav-btn" id="nav-history" onclick="go('history')">
+      <button type="button" class="nav-btn desk-nav" id="nav-history" onclick="go('history')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
         Calendar
       </button>
-      <button type="button" class="nav-btn" id="nav-journal" onclick="go('journal')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10.5"/></svg>
-        Journal
-      </button>
-      <button type="button" class="nav-btn" id="nav-workout" onclick="go('workout')">
+      <button type="button" class="nav-btn desk-nav" id="nav-workout" onclick="go('workout')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>
         Workout
       </button>
-      <button type="button" class="nav-btn" id="nav-settings" onclick="go('settings')">
+      <button type="button" class="nav-btn desk-nav" id="nav-settings" onclick="go('settings')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
         Settings
+      </button>
+      <button type="button" class="nav-btn mob-nav" id="nav-more" onclick="openMore()" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg>
+        More
       </button>
     </div>
     <div class="nav-foot">
@@ -1346,142 +1129,21 @@
     </div>
   </div>
 
-  <!-- NEW ENTRY MODAL -->
-  <div class="modal-overlay" id="newEntryModal" role="dialog" aria-modal="true" aria-label="New journal entry">
-    <div class="modal-sheet" style="max-height:92vh">
+  <!-- MORE (phone) -->
+  <div class="modal-overlay" id="moreModal" onclick="if(event.target===this)closeMore()" role="dialog" aria-modal="true" aria-label="More pages" style="display:none">
+    <div class="modal-sheet more-sheet">
       <div class="modal-handle"></div>
-
-      <!-- STEP 1: Prompt Selection -->
-      <div id="journalStep1" style="display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden">
-        <div class="modal-header">
-          <div class="modal-date-title">New entry</div>
-          <div class="modal-date-sub">What would you like to reflect on?</div>
-        </div>
-        <div class="modal-body">
-          <div class="prompt-list" id="promptList"></div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="modal-done secondary" onclick="closeNewEntry()">Cancel</button>
-        </div>
-      </div>
-
-      <!-- STEP 2: Recording / Typing (moves into the Journal page on desktop) -->
-      <div id="journalStep2" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden">
-        <div class="step-header">
-          <button type="button" class="step-back" onclick="showStep(1)" aria-label="Back to prompts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <div class="step-title">New entry</div>
-          <div class="step-spacer"></div>
-        </div>
-        <div class="lang-row">
-          <span class="lang-row-lbl">Dictation</span>
-          <div class="lang-toggle" role="group" aria-label="Dictation language">
-            <button type="button" class="lang-btn active" id="langEN"  onclick="setLang('en-US')">English</button>
-            <button type="button" class="lang-btn"        id="langFIL" onclick="setLang('fil-PH')">Filipino</button>
-          </div>
-        </div>
-        <div class="record-area">
-          <div class="field-row"><label class="field-lbl" for="entryPromptInput">Prompt</label></div>
-          <div class="prompt-chips" id="promptChips"></div>
-          <input class="prompt-input-box" id="entryPromptInput" type="text" placeholder="Reflecting on? (optional)" aria-label="What are you reflecting on? Optional">
-
-          <div class="field-pair">
-            <div class="field-col">
-              <div class="field-row"><label class="field-lbl" for="titleInputBox">Title</label></div>
-              <span class="field-input">
-                <input class="title-input-box" id="titleInputBox" type="text" placeholder="Short title">
-                <button type="button" class="field-mic-btn idle" id="titleMicBtn" onclick="toggleRecording('title')" aria-label="Dictate title"></button>
-              </span>
-            </div>
-            <div class="field-col">
-              <div class="field-row"><label class="field-lbl" for="entryDate">Date</label></div>
-              <input type="date" class="date-input" id="entryDate">
-            </div>
-          </div>
-
-          <div class="field-row"><span class="field-lbl">Tags</span></div>
-          <div class="custom-tags-row" id="creationTagsRow"></div>
-          <div class="add-tag-row">
-            <select class="tag-cat-select" id="creationTagCat" aria-label="Tag type">
-              <option value="tags">Tag</option>
-              <option value="topics">Topic</option>
-              <option value="people">Person</option>
-            </select>
-            <input class="tag-label-input" id="creationTagLabel" type="text" placeholder="Tag name" aria-label="Tag name"
-              onkeydown="if(event.key==='Enter')addCreationTag()">
-            <button type="button" class="tag-add-btn" onclick="addCreationTag()" aria-label="Add tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-          </div>
-
-          <div class="field-row"><label class="field-lbl" for="transcriptBox">Content</label><span class="field-hint record-hint" id="recordHint">Tap a mic to start recording</span></div>
-          <span class="textarea-wrap">
-            <textarea class="transcript-box" id="transcriptBox" rows="6"
-              placeholder="Write freely, or tap the mic and speak. You can edit later."
-              oninput="onTranscriptInput()"></textarea>
-            <button type="button" class="field-mic-btn idle" id="contentMicBtn" onclick="toggleRecording('content')" aria-label="Dictate content"></button>
-          </span>
-          <div class="record-controls">
-            <button type="button" class="stop-btn" id="stopBtn" onclick="stopRecording()" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop recording</button>
-          </div>
-        </div>
-        <div class="entry-actions">
-          <button type="button" class="btn-outline" onclick="cancelNewEntry()">Cancel</button>
-          <button type="button" class="btn-primary journal-save-btn" id="saveEntryBtn" onclick="saveEntry()">Save entry</button>
-        </div>
-      </div>
-
+      <div class="more-list" id="moreList"></div>
     </div>
   </div>
 
-  <!-- ENTRY DETAIL MODAL -->
-  <div class="modal-overlay" id="entryDetailModal" onclick="handleDetailOverlayClick(event)" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+  <!-- OLD JOURNAL, to read only -->
+  <div class="modal-overlay" id="oldModal" onclick="if(event.target===this)closeOld()" role="dialog" aria-modal="true" aria-labelledby="oldTitle" style="display:none">
     <div class="modal-sheet" style="max-height:92vh">
       <div class="modal-handle"></div>
-      <div class="modal-header">
-        <div class="detail-tag-wrap" id="detailTagWrap"></div>
-        <div class="detail-title" id="detailTitle"></div>
-        <div class="detail-meta"  id="detailMeta"></div>
-      </div>
-      <div class="modal-body">
-
-        <!-- VIEW MODE -->
-        <div id="entryViewMode">
-          <div class="detail-content" id="detailContent"></div>
-
-          <div class="tags-section-lbl">Tags</div>
-          <div class="custom-tags-row" id="customTagsRow"></div>
-          <div class="add-tag-row">
-            <select class="tag-cat-select" id="tagCatSelect" aria-label="Tag type">
-              <option value="tags">Tag</option>
-              <option value="topics">Topic</option>
-              <option value="people">Person</option>
-            </select>
-            <input class="tag-label-input" id="tagLabelInput" type="text" placeholder="Add a tag" aria-label="Tag name"
-              onkeydown="if(event.key==='Enter')addCustomTag()">
-            <button type="button" class="tag-add-btn" onclick="addCustomTag()" aria-label="Add tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-          </div>
-
-          <div class="detail-actions">
-            <button type="button" class="btn-outline" onclick="enterEditMode()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg>Edit</button>
-            <button type="button" class="btn-outline" onclick="exportToObsidian()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export to Obsidian</button>
-            <button type="button" class="del-entry-btn" onclick="deleteEntry()" aria-label="Delete entry"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-12.5M9.5 7V4.5h5V7"/></svg></button>
-          </div>
-        </div>
-
-        <!-- EDIT MODE -->
-        <div id="entryEditMode" style="display:none">
-          <div class="edit-title-lbl">Content</div>
-          <textarea class="edit-textarea" id="editTextarea" aria-label="Content"></textarea>
-          <div class="edit-title-lbl">Title</div>
-          <input class="edit-title-input" id="editTitleInput" type="text" aria-label="Title">
-          <div class="edit-title-lbl">Date</div>
-          <input type="date" class="date-input" id="editDateInput" aria-label="Date">
-          <div class="edit-actions">
-            <button type="button" class="btn-primary"  onclick="saveEdit()">Save changes</button>
-            <button type="button" class="btn-outline"  onclick="cancelEdit()">Cancel</button>
-          </div>
-        </div>
-
-      </div>
-      <div class="modal-footer"><button type="button" class="modal-done secondary" onclick="closeEntryDetail()">Close</button></div>
+      <div class="modal-header"><div class="modal-date-title" id="oldTitle">Old journal</div><div class="modal-date-sub">Kept as it was, to read only. New entries are on the Journal page.</div></div>
+      <div class="modal-body" id="oldBody"></div>
+      <div class="modal-footer"><button type="button" class="modal-done" onclick="closeOld()">Close</button></div>
     </div>
   </div>
 
@@ -1529,10 +1191,17 @@
 </script>
 <script type="module">
   import * as Thirteen from "./thirteen.js";
+  import * as Journal from "./journal.js";
+  import * as Life from "./life.js";
+  import { store, keepUnsent, oldArrived, openStore, connectStore, closeStore, pushStore } from "./store.js";
+  import { fromOld } from "./journal-core.js";
+  import { log as lifeLog } from "./row-core.js";
+  import { sessions } from "./life-core.js";
+  import { toast } from "./ui.js";
   import { openHelp, closeHelp } from "./help.js";
   import { makeSync } from "./sync-merge.js";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-  import { getFirestore, doc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  import { getFirestore, doc, onSnapshot, runTransaction, serverTimestamp, query, collection, where, Timestamp, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
            setPersistence, indexedDBLocalPersistence, browserLocalPersistence,
            onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
@@ -1562,8 +1231,8 @@
   // result so a failure shows up instead of silently bouncing to login.
   authReady.then(() => getRedirectResult(auth)).catch(showAuthError);
 
-  // The 13-week view is extra: if it fails, habits, journal and workout carry on.
-  function t13(fn) { try { return fn(); } catch (e) { console.error('13 weeks:', e); } }
+  // The 13-week view is extra: if it fails, habits and workout carry on.
+  function t13(fn) { try { return fn(); } catch (e) { console.error('A page failed:', e); } }
 
   // ── DATA ────────────────────────────────────────────────────────────────────
   const JOURNAL_HABIT = { id: 'h-journal', icon: '📓', name: 'Journal', locked: true };
@@ -1594,7 +1263,6 @@
     try {
       localStorage.setItem('habits', JSON.stringify(habits));
       localStorage.setItem('logs',   JSON.stringify(logs));
-      localStorage.setItem('journal', JSON.stringify(journal));
       sync.stored(true);
       return true;
     } catch { sync.stored(false); return false; }      // out of space: the cloud still gets it
@@ -1605,28 +1273,34 @@
     sync.changed();
   }
   const sync = makeSync({
-    get: () => ({ habits, logs, journal }),
+    get: () => ({ habits, logs }),
     set: (r) => {
-      ({ habits, logs, journal } = r);
+      ({ habits, logs } = r);
       if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
       migrateHabitNames(habits);
       saveHere();
       renderActive();
     },
     store: localStorage,
-    note: (text) => { const el = document.getElementById('syncNote'); el.textContent = text; el.hidden = !text; },
+    note: (text) => { syncText = text; showNote(); },
   });
-  // Habits and journal are kept under plain names on this device, so a second account must not pick up the first one's.
+  let syncText = '';
+  function showNote() { const el = document.getElementById('syncNote'), t = syncText || store.note; el.textContent = t; el.hidden = !t; }
+  // Habits are kept under plain names on this device, so a second account must not pick up the first one's.
   function ownData(uid) {
     const was = localStorage.getItem('patch-owner');
     if (was && was !== uid) {
-      try { localStorage.setItem('patch-kept-' + was, JSON.stringify({ habits, logs, journal })); }
+      keepUnsent(was);
+      try { localStorage.setItem('patch-kept-' + was, JSON.stringify({ habits, logs, journal: load('journal', undefined) })); }
       catch { alert('This device is out of space, so a second account cannot be opened here.'); signOut(auth); return false; }
       const kept = load('patch-kept-' + uid, null);
-      habits = kept?.habits || JSON.parse(JSON.stringify(DEFAULT_HABITS)); logs = kept?.logs || {}; journal = kept?.journal || [];
-      if (saveHere()) localStorage.removeItem('patch-kept-' + uid);
+      habits = kept?.habits || JSON.parse(JSON.stringify(DEFAULT_HABITS)); logs = kept?.logs || {};
+      // The old journal on this device belongs to its account too. Missing is not the same as empty: empty would read as entries you deleted.
+      let safe = true;
+      try { if (kept?.journal) localStorage.setItem('journal', JSON.stringify(kept.journal)); else localStorage.removeItem('journal'); } catch { localStorage.removeItem('journal'); safe = false; }
+      if (saveHere() && safe) localStorage.removeItem('patch-kept-' + uid);
       // Half of one account beside half of the other is worse than nothing: the cloud copy fills it again.
-      else ['habits', 'logs', 'journal'].forEach(k => localStorage.removeItem(k));
+      else if (safe) ['habits', 'logs'].forEach(k => localStorage.removeItem(k));
     }
     try { localStorage.setItem('patch-owner', uid); } catch { /* out of space: asked again next time */ }
     return true;
@@ -1653,16 +1327,22 @@
   // Always ensure the locked Journal habit exists
   if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
   let logs   = load('logs',   {});
-  let journal = load('journal', []);
+
+  // The last account's journal opens from this device at once, before sign-in answers.
+  let shownFor = localStorage.getItem('patch-owner') || '';
+  if (shownFor) { keepUnsent(shownFor); openStore(shownFor).then(() => t13(() => Journal.reset())); }
 
   // Auth state drives data loading and realtime sync
   onAuthStateChanged(auth, async (user) => {
-    if (!user) { sync.close(); t13(() => Thirteen.disconnectUser()); showLoginScreen(); return; }
+    if (!user) { shownFor = ''; sync.close(); t13(() => Thirteen.disconnectUser()); closeStore(); t13(() => Journal.reset()); t13(() => Life.reset()); showLoginScreen(); return; }
     if (!ownData(user.uid)) return;
+    keepUnsent(user.uid);                     // before sync.open, which replaces the record it compares with
     hideLoginScreen();
     renderAccount();
     // Its own record and its own listener, so it never waits on, or rewrites, the habit data.
     t13(() => Thirteen.connectUser({ db, uid: user.uid, doc, runTransaction, onSnapshot }));
+    if (shownFor !== user.uid) { shownFor = user.uid; openStore(user.uid).then(() => { t13(() => Journal.reset()); t13(() => Life.reset()); }); }
+    connectStore({ db, uid: user.uid, fs: { doc, runTransaction, serverTimestamp, onSnapshot, query, collection, where, Timestamp, getDoc } }).catch((e) => console.warn('Journal not connected:', e));
 
     // Every write reads the cloud copy first and adds to it, so nothing is lost if it arrives late.
     const ref = doc(db, 'users', user.uid);
@@ -1674,7 +1354,9 @@
     unsubSnapshot = onSnapshot(ref, (snap) => {
       // An offline cache saying "no document" is not news; wait for the server.
       if (!snap.exists() && snap.metadata?.fromCache) return;
-      sync.arrive(snap.exists() ? snap.data() : null);
+      const rec = snap.exists() ? snap.data() : null;
+      sync.arrive(rec);
+      if (store.uid === user.uid) oldArrived(rec?.journal);
     }, (e) => console.warn('Firestore load failed, using local data:', e));
 
     renderActive();
@@ -1693,6 +1375,35 @@
     if (!logs[dk]) logs[dk] = { habits: {}, jdi: 0 };
     return logs[dk];
   }
+
+  // ── WHAT THE NEW PAGES BORROW ───────────────────────────────────────────────
+  Object.assign(store.app, {
+    habits: () => habits,
+    status: (id, day) => logs[day]?.habits?.[id] || null,
+    setHabit: (id, day, k) => { const l = getLog(day); if (k) l.habits[id] = k; else delete l.habits[id]; persist(); },
+    addHabit: (name) => { const id = 'h' + Date.now(); habits.push({ id, icon: '🎯', name }); persist(); return id; },
+    // Saving an entry ticks Journal for that day. The tick goes again only if no entry is left there.
+    tick: (day) => { if (logs[day]?.habits?.['h-journal'] === 'full') return; getLog(day).habits['h-journal'] = 'full'; persist(); },
+    untick: (day) => { if (logs[day]?.habits?.['h-journal'] !== 'full') return; delete logs[day].habits['h-journal']; persist(); },
+    thirteen: () => t13(() => Thirteen.exportData()) || {},
+    dayLog: (day) => t13(() => lifeLog(Thirteen.exportData(), store.cards, { from: day, to: day, today: todayKey(), habits, status: store.app.status, notes: sessions(store.cards, (id) => store.crest(id)?.n || '') })) || [],
+    toCrest: (id) => { go('life'); t13(() => Life.openCrest(id)); },
+    editGoal: (id) => { go('t13'); t13(() => Thirteen.editGoal(id)); },
+    addGoal: (o) => { go('t13'); t13(() => Thirteen.addGoal(o)); },
+    toMonth: (id) => { go('t13'); t13(() => Thirteen.openMonth(id)); },
+    tickTask: (day, i, done) => t13(() => Thirteen.tickTask(day, i, done)),
+    entry: (id) => { go('journal'); t13(() => Journal.openEntry(id)); },
+    newEntry: (o) => { go('journal'); t13(() => Journal.compose({ ...o, fresh: true })); },
+    go: (v) => go(v),
+  });
+  store.on((col, ids) => {
+    if (col === 'note' || col === '') showNote();
+    // An entry written on another device whose tick got lost on the way: put it back.
+    if (col === 'journal' && ids?.length) for (const id of ids) {
+      const e = store.cards.get('journal', id);
+      if (e && e.u > Date.now() - 7 * 864e5 && e.date <= todayKey() && !logs[e.date]?.habits?.['h-journal']) store.app.tick(e.date);
+    }
+  });
 
   // ── DRAG-AND-DROP REORDER ───────────────────────────────────────────────────
   const GRIP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg>';
@@ -1785,7 +1496,8 @@
     if (v === 't13')      t13(() => Thirteen.render());
     if (v === 'today')    renderToday();
     if (v === 'history')  renderCalendar();
-    if (v === 'journal')  renderJournal();
+    if (v === 'journal')  t13(() => Journal.show());
+    if (v === 'life')     t13(() => Life.show());
     if (v === 'workout')  renderWorkout();
     if (v === 'settings') renderSettings();
   }
@@ -1806,38 +1518,31 @@
       ).join('')}</div>`;
   }
 
-  // Consecutive Full / Never Zero days ending today (or yesterday while today is still unlogged).
-  function habitStreak(id) {
-    const ok = s => s === 'full' || s === 'never-zero';
-    const d  = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const at = () => logs[dateKey(d.getFullYear(), d.getMonth(), d.getDate())]?.habits?.[id];
-    const first = at();
-    if (!ok(first)) {
-      if (first === 'missed') return 0;
-      d.setDate(d.getDate() - 1);
-    }
+  // How many of the last 30 days had it, Full or Never Zero. A missed day costs one, never everything.
+  function habitDays(id) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     let n = 0;
-    while (n < 3660 && ok(at())) { n++; d.setDate(d.getDate() - 1); }
+    for (let i = 0; i < 30; i++) { if (/^(full|never-zero)$/.test(logs[dateKey(d.getFullYear(), d.getMonth(), d.getDate())]?.habits?.[id] || '')) n++; d.setDate(d.getDate() - 1); }
     return n;
   }
-  function streakText(n) { return n > 0 ? `${n}-day streak` : 'Start a streak today'; }
+  function daysText(n) { return n > 0 ? `${n} of the last 30 days` : 'Not yet in the last 30 days'; }
 
   // ── NAVIGATION ──────────────────────────────────────────────────────────────
-  const VIEW_TITLES = { t13: '13 weeks', today: 'Habits', history: 'Calendar', journal: 'Journal', workout: 'Workout', settings: 'Settings' };
+  const VIEW_TITLES = { t13: '13 weeks', today: 'Habits', history: 'Calendar', journal: 'Journal', life: 'My life', workout: 'Workout', settings: 'Settings' };
 
   function renderHeader(v) {
     const both = (m, d) => `<span class="mob-only">${m}</span><span class="desk-only">${d}</span>`;
     const EYEBROW = {
       today:    both(longDate(today, false), longDate(today, true)),
       history:  both('Your record', 'Every habit, day by day'),
-      journal:  both('Reflections and notes', 'Reflections, notes and reviews'),
       workout:  both(longDate(today, false), longDate(today, true)),
       settings: '<span class="desk-only">Habits and your data</span>',
     };
     const ACTIONS = {
       today: `
+        <button type="button" class="btn-outline desk-only" onclick="go('workout')">${ico('bolt', 16)}Workout</button>
         <button type="button" class="add-icon-btn mob-only" onclick="goAddHabit()" aria-label="Add habit">${ico('plus', 20, 2)}</button>
-        <button type="button" class="btn-outline desk-only" onclick="openNewEntry()">${ico('journal', 16)}New entry</button>
+        <button type="button" class="btn-outline desk-only" onclick="newEntry()">${ico('journal', 16)}New entry</button>
         <button type="button" class="btn-primary desk-only" onclick="goAddHabit()">${ico('plus', 16, 2)}Add habit</button>`,
       history: `
         <div class="month-nav desk-only">
@@ -1845,9 +1550,6 @@
           <span class="month-title js-month-title"></span>
           <button type="button" class="icon-btn outlined" onclick="changeMonth(1)" aria-label="Next month">${ico('right', 16, 2)}</button>
         </div>`,
-      journal: `
-        <button type="button" class="btn-outline${selectionMode ? ' active' : ''}" id="selectToggleBtn" onclick="toggleSelectionMode()">${selectionMode ? (isDesktop() ? 'Done' : 'Cancel') : 'Select'}</button>
-        <button type="button" class="btn-primary desk-only" onclick="openNewEntry()">${ico('plus', 16, 2)}New entry</button>`,
     };
     document.getElementById('hEye').innerHTML       = EYEBROW[v] || '';
     document.getElementById('hTitle').textContent   = VIEW_TITLES[v];
@@ -1855,19 +1557,32 @@
       `<button type="button" class="help-btn" onclick="openHelp('${v}')" aria-label="What is on this screen?">?</button>`;
   }
 
-  function go(v) {
+  // Phone: five buttons. These pages are behind the fifth.
+  const MORE = ['life', 'reset', 'history', 'workout', 'settings'];
+  function openMore() {
+    document.getElementById('moreList').innerHTML = MORE.map((v) => { const b = document.getElementById('nav-' + v); return `<button type="button" class="more-row${b.classList.contains('active') ? ' active' : ''}" onclick="closeMore();go('${v}')">${b.innerHTML}</button>`; }).join('');
+    showModal('moreModal');
+  }
+  function closeMore() { hideModal('moreModal'); }
+  function newEntry(date) { go('journal'); t13(() => Journal.compose(date ? { date } : {})); }
+
+  function go(v, tapped) {
+    const again = !!tapped && document.getElementById('nav-' + v)?.classList.contains('active');   // the button of the page you are on: back to its first screen
     document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-btn').forEach(el => { el.classList.remove('active'); el.removeAttribute('aria-current'); });
     // Plan and Reset have their own buttons but are drawn by the 13-week view.
     document.getElementById('view-' + (v === 'plan' || v === 'reset' ? 't13' : v)).classList.add('active');
-    const navBtn = document.getElementById('nav-' + v);
+    const navBtn = document.getElementById('nav-' + v), more = document.getElementById('nav-more');
+    document.body.dataset.view = v;
+    more.classList.toggle('active', MORE.includes(v));
     if (v === 'today' || v === 'history') { calYear = today.getFullYear(); calMonth = today.getMonth(); calSelDay = null; }
     navBtn.classList.add('active');
     navBtn.setAttribute('aria-current', 'page');
+    if (v !== 'journal') t13(() => Journal.hush?.());
     if (v === 'plan') { t13(() => Thirteen.openPlan()); return; }
     if (v === 'reset') { t13(() => Thirteen.openReset()); return; }
     renderHeader(v);
-    if (v === 't13') t13(() => Thirteen.home());
+    if (v === 't13') t13(() => Thirteen.home(again));
     else renderActive();
   }
 
@@ -1886,7 +1601,7 @@
       const s = log.habits[h.id] || null;
       if (s === 'full') full++;
       else if (s === 'never-zero') nz++;
-      const n = habitStreak(h.id);
+      const n = habitDays(h.id);
       if (n > best.n) best = { n, name: h.name };
       return { h, s, n };
     });
@@ -1906,7 +1621,7 @@
     document.getElementById('todayTiles').innerHTML = `
       <div class="tile"><span class="tile-lbl">Completed today</span><span class="tile-val">${full} / ${total}</span><div class="bar"><div class="bar-fill" style="width:${pct}%"></div></div></div>
       <div class="tile"><span class="tile-lbl">Never Zero today</span><span class="tile-val">${nz}</span><span class="tile-sub">Identity kept alive</span></div>
-      <div class="tile"><span class="tile-lbl">Best current streak</span><span class="tile-val">${best.n} ${best.n === 1 ? 'day' : 'days'}</span><span class="tile-sub">${best.n ? escHtml(best.name) : 'Log a habit to start one'}</span></div>
+      <div class="tile"><span class="tile-lbl">Most kept, last 30 days</span><span class="tile-val">${best.n} ${best.n === 1 ? 'day' : 'days'}</span><span class="tile-sub">${best.n ? escHtml(best.name) : 'Log a habit to begin'}</span></div>
       <div class="tile"><span class="tile-lbl">Just Do It wins</span><span class="tile-val">${jdi}</span><span class="tile-sub">No-procrastination wins today</span></div>`;
 
     // Habit rows: tap to cycle on the phone, segmented control on desktop
@@ -1920,7 +1635,7 @@
               <span class="hc-dot"></span>
               <div class="hc-info">
                 <div class="hc-name">${escHtml(h.name)}</div>
-                <div class="hc-meta">${streakText(n)}</div>
+                <div class="hc-meta">${daysText(n)}</div>
               </div>
               <span class="hc-pill" aria-hidden="true">${label}</span>
               ${desk ? segControl(s, `setHabit('${h.id}','%s')`, h.name, false, 'ts-' + h.id) : ''}
@@ -2149,7 +1864,7 @@
   function modalKeys(e) {
     const m = [...document.querySelectorAll('.modal-overlay.open')].pop();
     if (!m) return;
-    if (e.key === 'Escape') { ({ editModal: closeModal, newEntryModal: cancelNewEntry, entryDetailModal: closeEntryDetail }[m.id])?.(); return; }
+    if (e.key === 'Escape') { ({ editModal: closeModal, moreModal: closeMore, oldModal: closeOld }[m.id])?.(); return; }
     if (e.key !== 'Tab') return;
     const all = [...m.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter(el => el.offsetParent && !el.disabled);
     const first = all[0], last = all[all.length - 1], at = document.activeElement;
@@ -2240,7 +1955,7 @@
             <div class="drag-grip" title="Drag to reorder">${GRIP_SVG}</div>
             <div class="settings-info">
               <div class="settings-name">${escHtml(h.name)}</div>
-              <div class="settings-meta">${h.locked ? 'Ticks itself when you save a journal entry' : streakText(habitStreak(h.id))}</div>
+              <div class="settings-meta">${h.locked ? 'Ticks itself when you save a journal entry' : daysText(habitDays(h.id))}</div>
             </div>
             ${h.locked
               ? `<span class="lock-ico" title="Auto-tracked" aria-label="Auto-tracked">${ico('lock', 16)}</span>`
@@ -2269,14 +1984,25 @@
     renderSettings();
   }
 
+  // ── OLD JOURNAL ─────────────────────────────────────────────────────────────
+  // For one release the old list stays readable, so you can see for yourself that nothing was left behind.
+  function openOld() {
+    const list = [...(store.old || load('journal', []))].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    document.getElementById('oldBody').innerHTML = list.length ? list.map((e) => `<article class="old-entry"><b>${escHtml(e.title || 'Untitled')}</b><span>${escHtml(e.date || '')}</span><p>${escHtml(e.content || '')}</p></article>`).join('') : '<div class="empty">There were no entries in the old journal.</div>';
+    showModal('oldModal');
+  }
+  function closeOld() { hideModal('oldModal'); }
+
   // ── BACKUP & RESTORE ────────────────────────────────────────────────────────
   function exportBackup() {
     const data = {
       exported: new Date().toISOString().slice(0, 10),
-      version:  1,
+      version:  2,
       habits:   habits,
       logs:     logs,
-      journal:  journal,
+      cards:    store.cards.dump(),
+      // Until the old journal has been copied over, it goes into the file as it is.
+      ...(store.moved ? {} : { journal: store.old || load('journal', []) }),
       thirteen: t13(() => Thirteen.exportData()),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -2296,11 +2022,14 @@
       try {
         const data = JSON.parse(e.target.result);
         if (!Array.isArray(data.habits) || !data.logs || typeof data.logs !== 'object') { alert('Invalid backup file.'); return; }
-        if (!sync.heard()) { alert('Connect to the internet and sign in first, so the backup can also replace the copy in your account.'); return; }
+        if (!sync.heard() || !store.cards.heard('journal')) { alert('Connect to the internet and sign in first, so the backup can also replace the copy in your account.'); return; }
         if (!confirm('This puts everything back to how it was in the backup, on all your devices. Habits, entries, goals and dates added since then are removed. Continue?')) return;
         habits  = data.habits;
         logs    = data.logs;
-        journal = Array.isArray(data.journal) ? data.journal : [];
+        // Files from before the new journal hold a plain list. In a file from in between, the list fills what the copies do not have.
+        const cards = data.cards && typeof data.cards === 'object' ? { ...data.cards } : {};
+        if (Array.isArray(data.journal)) cards.journal = { ...Object.fromEntries(data.journal.filter((e) => e?.id).map((e) => [String(e.id), fromOld(e)])), ...cards.journal };
+        store.cards.restore(cards);
         // Ensure locked journal habit is always present
         if (!habits.find(h => h.id === 'h-journal')) habits.unshift(JOURNAL_HABIT);
         migrateHabitNames(habits);
@@ -2316,768 +2045,10 @@
     event.target.value = '';
   }
 
-  // ── JOURNAL ─────────────────────────────────────────────────────────────────
-  const TAGS = [
-    { id: 'ideas',      label: 'Ideas',      css: 'tag-ideas'      },
-    { id: 'lessons',    label: 'Lessons',    css: 'tag-lessons'    },
-    { id: 'processing', label: 'Processing', css: 'tag-processing' },
-    { id: 'log',        label: 'Log',        css: 'tag-log'        },
-  ];
-
-  const PROMPTS = [
-    { emoji: '💭', text: 'What are you thinking?',                    tag: 'ideas'      },
-    { emoji: '📚', text: 'What have you learned today?',              tag: 'lessons'    },
-    { emoji: '💬', text: 'What happened?',                            tag: 'processing' },
-    { emoji: '📅', text: 'Tell me something about today.',            tag: 'log'        },
-    { emoji: '⭐', text: "What's the best thing that happened today?", tag: 'log'        },
-  ];
-
-  let activePromptIdx = null;
-  let currentLang     = 'en-US';
-  let recognition          = null;
-  let isRecording          = false;
-  let isPaused             = false;
-  let baseText             = '';
-  let activeRecordTarget   = 'content'; // 'title' or 'content'
-  let creationTags         = [];        // tags added during entry creation
-  let currentDetailId = null;
-  let filterText      = '';
-  let filterCategory  = 'all';
-  let filterTagLabel  = null;
-  let selectionMode   = false;
-  let selectedIds     = new Set();
-
-  function wildcardRegex(pattern) {
-    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(escaped.replace(/\*/g, '.*'), 'i');
-  }
-
-  function allTagsFor(entry) {
-    const baseTag = entry.tag || (entry.tagLabel ? entry.tagLabel.replace(/^\[|\]$/g, '') : null);
-    return [
-      ...(baseTag ? [{ label: baseTag, category: 'tags' }] : []),
-      ...(entry.customTags || []),
-    ];
-  }
-
-  function getFilteredEntries() {
-    let entries = [...journal].sort((a, b) => b.timestamp - a.timestamp);
-    if (filterText.trim()) {
-      try {
-        const rx = wildcardRegex(filterText.trim());
-        entries = entries.filter(e => rx.test(e.title) || rx.test(e.content));
-      } catch { /* invalid regex — skip */ }
-    }
-    if (filterTagLabel) {
-      entries = entries.filter(e => allTagsFor(e).some(t => {
-        const catMatch = filterCategory === 'all' || t.category === filterCategory;
-        return catMatch && t.label === filterTagLabel;
-      }));
-    } else if (filterCategory !== 'all') {
-      entries = entries.filter(e => allTagsFor(e).some(t => t.category === filterCategory));
-    }
-    return entries;
-  }
-
-  function renderTagFilterChips() {
-    const seen = new Set();
-    const chips = [];
-    journal.forEach(e => {
-      allTagsFor(e).forEach(t => {
-        if (filterCategory !== 'all' && t.category !== filterCategory) return;
-        if (!seen.has(t.label)) {
-          seen.add(t.label);
-          chips.push(t);
-        }
-      });
-    });
-    const container = document.getElementById('tagFilterChips');
-    if (!container) return;
-    container.innerHTML = chips.map(t => {
-      const cls   = `ctag-${t.category}`;
-      const active = filterTagLabel === t.label ? 'active' : '';
-      return `<button type="button" class="filter-chip ${cls} ${active}" aria-pressed="${!!active}" data-label="${escHtml(t.label)}" onclick="setTagFilter(this.dataset.label)">${escHtml(t.label)}</button>`;
-    }).join('');
-  }
-
-  // Tags as one line of text: #tag, #topic, @person
-  function tagLine(e) {
-    const out = [];
-    if (e.tag) out.push('#' + (TAGS.find(t => t.id === e.tag)?.label || e.tag).toLowerCase());
-    (e.customTags || []).forEach(t => out.push((t.category === 'people' ? '@' : '#') + t.label));
-    return out.map(escHtml).join(' · ');
-  }
-
-  function renderJournal() {
-    const fk = focusKey();
-    renderTagFilterChips();
-    const list    = document.getElementById('journalList');
-    const entries = getFilteredEntries();
-    if (!journal.length) {
-      list.innerHTML = `<div class="empty">No entries yet.<br>${isDesktop() ? 'Write your first one in the panel on the right.' : 'Tap <strong>New entry</strong> to start.'}</div>`;
-      return;
-    }
-    if (!entries.length) {
-      list.innerHTML = '<div class="empty">No entries match your filters.</div>';
-      return;
-    }
-    list.innerHTML = entries.map(e => {
-      const isSelected = selectionMode && selectedIds.has(e.id);
-      const clickFn    = selectionMode ? `toggleSelectEntry('${e.id}')` : `openEntry('${e.id}')`;
-      const tags       = tagLine(e);
-      return `
-        <button type="button" data-focus="je-${e.id}" class="entry-card${isSelected ? ' selected' : ''}" onclick="${clickFn}"${selectionMode ? ` aria-pressed="${isSelected}"` : ''}>
-          ${selectionMode ? `<span class="entry-card-check" aria-hidden="true">${isSelected ? ico('check', 12, 3) : ''}</span>` : ''}
-          <span class="entry-body">
-            <span class="entry-card-top">
-              <span class="entry-title">${escHtml(e.title)}</span>
-              <span class="entry-date">${formatEntryDate(e.date)}${e.exported ? '<span class="exported-badge"> · exported</span>' : ''}</span>
-            </span>
-            <span class="entry-preview">${escHtml(e.content)}</span>
-            ${tags ? `<span class="entry-tags">${tags}</span>` : ''}
-          </span>
-        </button>`;
-    }).join('');
-    refocus(fk);
-  }
-
-  // ── SEARCH & FILTER ─────────────────────────────────────────────────────────
-  function applyFilters() {
-    filterText = document.getElementById('searchInput').value;
-    renderJournal();
-  }
-
-  function setCatFilter(cat) {
-    filterCategory = cat;
-    filterTagLabel = null;
-    document.querySelectorAll('.cat-tab').forEach(t => {
-      const on = t.textContent.toLowerCase() === cat;
-      t.classList.toggle('active', on);
-      t.setAttribute('aria-pressed', String(on));
-    });
-    renderJournal();
-  }
-
-  function setTagFilter(label) {
-    filterTagLabel = filterTagLabel === label ? null : label;
-    renderJournal();
-  }
-
-  // ── SELECTION MODE ───────────────────────────────────────────────────────────
-  function updateBulkBar() {
-    document.getElementById('bulkExportBar').style.display = selectionMode ? 'flex' : 'none';
-    document.getElementById('bulkCount').textContent       = `${selectedIds.size} selected`;
-    document.getElementById('bulkExportBtn').disabled      = selectedIds.size === 0;
-  }
-
-  function toggleSelectionMode() {
-    selectionMode = !selectionMode;
-    selectedIds.clear();
-    const btn = document.getElementById('selectToggleBtn');
-    if (btn) {
-      btn.classList.toggle('active', selectionMode);
-      btn.textContent = selectionMode ? (isDesktop() ? 'Done' : 'Cancel') : 'Select';
-    }
-    updateBulkBar();
-    renderJournal();
-  }
-
-  function toggleSelectEntry(id) {
-    if (selectedIds.has(id)) selectedIds.delete(id);
-    else selectedIds.add(id);
-    updateBulkBar();
-    renderJournal();
-  }
-
-  // ── EXPORT HELPERS ───────────────────────────────────────────────────────────
-  function sanitizeFilename(str) {
-    return str.replace(/[\/\\:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100);
-  }
-
-  // Two entries with one title must not end up as one file.
-  function exportName(entry, used) {
-    const base = sanitizeFilename(entry.title) || 'Entry';
-    let name = base;
-    for (let n = 1; used.has(name.toLowerCase()); n++) name = n === 1 ? `${base} ${entry.date}` : `${base} ${entry.date} ${n}`;
-    used.add(name.toLowerCase());
-    return name + '.md';
-  }
-
-  function generateMd(entry) {
-    const customTags = (entry.customTags || []);
-    const baseTag    = entry.tag || (entry.tagLabel ? entry.tagLabel.replace(/^\[|\]$/g, '') : null);
-    const tagLine    = [baseTag, ...customTags.map(t => t.label)].filter(Boolean).join(', ');
-    const peopleLine = customTags.filter(t => t.category === 'people').map(t => t.label).join(', ');
-    const topicsLine = customTags.filter(t => t.category === 'topics').map(t => t.label).join(', ');
-    const inlineTags = [baseTag ? `[${baseTag}]` : null, ...customTags.map(t => `[${t.label}]`)].filter(Boolean).join(' ');
-    return `---
-title: "${entry.title.replace(/"/g, "'")}"
-date: ${entry.date}
-tags: [${tagLine}]${peopleLine ? `\npeople: [${peopleLine}]` : ''}${topicsLine ? `\ntopics: [${topicsLine}]` : ''}
-prompt: "${entry.prompt}"
-source: Voice Journal
----
-
-${inlineTags}
-
-${entry.content}
-`;
-  }
-
-  async function exportSelected() {
-    const entries = [...selectedIds]
-      .map(id => journal.find(e => e.id === id))
-      .filter(Boolean);
-    if (!entries.length) return;
-    const used = new Set();
-
-    if (window.JSZip) {
-      const zip    = new JSZip();
-      const folder = zip.folder('journal-export');
-      entries.forEach(entry => {
-        folder.file(exportName(entry, used), generateMd(entry));
-        entry.exported = true;
-      });
-      persist();
-      const blob = await zip.generateAsync({ type: 'blob' });
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement('a');
-      a.href     = url;
-      a.download = `journal-export-${todayKey()}.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } else {
-      // Fallback: sequential downloads with delay
-      for (let i = 0; i < entries.length; i++) {
-        await new Promise(r => setTimeout(r, i * 500));
-        const entry = entries[i];
-        const blob  = new Blob([generateMd(entry)], { type: 'text/markdown' });
-        const url   = URL.createObjectURL(blob);
-        const a     = document.createElement('a');
-        a.href      = url;
-        a.download  = exportName(entry, used);
-        a.click();
-        URL.revokeObjectURL(url);
-        entry.exported = true;
-      }
-      persist();
-    }
-
-    toggleSelectionMode();
-    renderJournal();
-  }
-
-  function formatEntryDate(dateStr) {
-    const d = new Date(dateStr + 'T12:00:00');
-    return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
-  }
-
   function escHtml(str) {
     return String(str)
       .replace(/&/g,'&amp;').replace(/</g,'&lt;')
       .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  }
-
-  function generateTitle(text) {
-    if (!text.trim()) return 'Untitled entry';
-    const sentence = text.match(/^[^.!?\n]+[.!?]/);
-    if (sentence && sentence[0].length < 80) return sentence[0].trim();
-    const words = text.trim().split(/\s+/);
-    return words.slice(0, 10).join(' ') + (words.length > 10 ? '...' : '');
-  }
-
-  // ── NEW ENTRY FLOW ──────────────────────────────────────────────────────────
-  // On desktop the entry form lives in the Journal page instead of the modal.
-  function editorInline() {
-    return document.getElementById('journalStep2').parentNode.id === 'journalEditorSlot';
-  }
-
-  // Moving keeps whatever is typed; only the first placement starts from a blank form.
-  function placeJournalEditor(initial) {
-    const s2    = document.getElementById('journalStep2');
-    const slot  = document.getElementById('journalEditorSlot');
-    const modal = document.getElementById('newEntryModal');
-    if (isDesktop()) {
-      if (s2.parentNode !== slot) {
-        const wasOpen = modal.classList.contains('open');
-        stopRecording();
-        slot.appendChild(s2);
-        if (wasOpen) closeNewEntry();
-        if (initial) clearEntryForm();
-        s2.style.display = 'flex';
-      }
-    } else if (s2.parentNode === slot) {
-      stopRecording();
-      modal.querySelector('.modal-sheet').appendChild(s2);
-      const draft = document.getElementById('transcriptBox').value.trim() || document.getElementById('titleInputBox').value.trim();
-      if (draft && activeView() === 'journal') {
-        showStep(2);
-        showModal('newEntryModal');
-      } else {
-        s2.style.display = 'none';
-      }
-    }
-  }
-
-  function clearEntryForm() {
-    resetStep2Fields();
-    document.getElementById('entryPromptInput').value = '';
-    activePromptIdx = null;
-    chipTag = null;
-  }
-
-  function renderPromptChips() {
-    document.getElementById('promptChips').innerHTML = PROMPTS.map((p, i) =>
-      `<button type="button" class="prompt-chip" onclick="usePrompt(${i})">${escHtml(p.text)}</button>`).join('');
-  }
-
-  // Desktop prompt chips: fill the prompt and swap in its tag without clearing what's typed.
-  let chipTag = null;   // the tag the last prompt chip added
-  function usePrompt(i) {
-    const p = PROMPTS[i];
-    activePromptIdx = i;
-    document.getElementById('entryPromptInput').value = p.text;
-    if (chipTag && chipTag !== p.tag) creationTags = creationTags.filter(t => !(t.category === 'tags' && t.label === chipTag));
-    if (p.tag && !creationTags.some(t => t.category === 'tags' && t.label === p.tag)) creationTags.push({ label: p.tag, category: 'tags' });
-    chipTag = p.tag;
-    renderCreationTags();
-  }
-
-  function openNewEntry() {
-    if (isDesktop()) {
-      if (activeView() !== 'journal') go('journal');
-      document.getElementById('transcriptBox').focus();
-      return;
-    }
-    showStep(1);
-    showModal('newEntryModal');
-  }
-
-  function closeNewEntry() {
-    stopRecording();
-    hideModal('newEntryModal');
-  }
-
-  function cancelNewEntry() {
-    if (hasDraft() && !confirm('Discard this entry?')) return;
-    stopRecording();
-    clearEntryForm();
-    if (!editorInline()) closeNewEntry();
-  }
-
-  function showStep(n) {
-    const s1 = document.getElementById('journalStep1');
-    const s2 = document.getElementById('journalStep2');
-    s1.style.display = n === 1 ? 'flex' : 'none';
-    s2.style.display = n === 2 ? 'flex' : 'none';
-
-    if (n === 1) {
-      stopRecording();
-      const promptCards = PROMPTS.map((p, i) => {
-        const tagObj = TAGS.find(t => t.id === p.tag);
-        const tagDisplay = tagObj ? tagObj.label : p.tag;
-        return `
-          <button type="button" class="prompt-card" onclick="selectPrompt(${i})">
-            <span class="prompt-text">${escHtml(p.text)}</span>
-            <span class="prompt-tag">${escHtml(tagDisplay)}</span>
-          </button>`;
-      });
-      const customCard = `
-        <button type="button" class="prompt-card" onclick="selectBlankEntry()">
-          <span class="prompt-text">Custom entry</span>
-          <span class="prompt-tag">Write your own prompt · tag optional</span>
-        </button>`;
-      document.getElementById('promptList').innerHTML = [...promptCards, customCard].join('');
-    }
-  }
-
-  function resetStep2Fields() {
-    creationTags = [];
-    document.getElementById('creationTagsRow').innerHTML = '';
-    document.getElementById('creationTagLabel').value    = '';
-    document.getElementById('transcriptBox').value       = '';
-    document.getElementById('titleInputBox').value       = '';
-    document.getElementById('recordHint').textContent    = 'Tap a mic to start recording';
-    document.getElementById('titleMicBtn').className     = 'field-mic-btn idle';
-    document.getElementById('titleMicBtn').innerHTML   = MIC_SVG;
-    document.getElementById('contentMicBtn').className   = 'field-mic-btn idle';
-    document.getElementById('contentMicBtn').innerHTML = MIC_SVG;
-    document.getElementById('stopBtn').style.display     = 'none';
-    document.getElementById('entryDate').value           = todayKey();
-    document.getElementById('entryDate').max             = todayKey();
-    baseText = '';
-    isPaused = false;
-  }
-
-  function renderCreationTags() {
-    const row = document.getElementById('creationTagsRow');
-    row.innerHTML = creationTags.map((t, i) =>
-      `<span class="ctag-pill ctag-${t.category}">
-        ${escHtml(t.label)}
-        <button class="ctag-remove" onclick="removeCreationTag(${i})">×</button>
-      </span>`
-    ).join('');
-  }
-
-  function addCreationTag() {
-    const label = document.getElementById('creationTagLabel').value.trim();
-    if (!label) return;
-    const cat = document.getElementById('creationTagCat').value;
-    if (creationTags.some(t => t.label === label && t.category === cat)) {
-      document.getElementById('creationTagLabel').value = '';
-      return;
-    }
-    creationTags.push({ label, category: cat });
-    document.getElementById('creationTagLabel').value = '';
-    renderCreationTags();
-  }
-
-  function removeCreationTag(idx) {
-    creationTags.splice(idx, 1);
-    renderCreationTags();
-  }
-
-  // Going back to pick another question keeps what is already written.
-  function hasDraft() {
-    return !!(document.getElementById('transcriptBox').value.trim() || document.getElementById('titleInputBox').value.trim());
-  }
-
-  function selectPrompt(idx) {
-    if (hasDraft()) { usePrompt(idx); showStep(2); return; }
-    activePromptIdx = idx;
-    const p = PROMPTS[idx];
-    document.getElementById('entryPromptInput').value = p.text;
-    resetStep2Fields();
-    // Pre-add the prompt's standard tag
-    if (p.tag) {
-      creationTags.push({ label: p.tag, category: 'tags' });
-      renderCreationTags();
-    }
-    chipTag = p.tag;
-    showStep(2);
-  }
-
-  function selectBlankEntry() {
-    activePromptIdx = null;
-    document.getElementById('entryPromptInput').value = '';
-    if (!hasDraft()) resetStep2Fields();
-    showStep(2);
-  }
-
-  // ── SPEECH RECOGNITION ──────────────────────────────────────────────────────
-  function setLang(lang) {
-    currentLang = lang;
-    document.getElementById('langEN').classList.toggle('active',  lang === 'en-US');
-    document.getElementById('langFIL').classList.toggle('active', lang === 'fil-PH');
-    if (isRecording) { stopRecording(); setTimeout(startRecording, 300); }
-  }
-
-  function toggleRecording(target) {
-    if (isRecording) {
-      if (activeRecordTarget === target) {
-        pauseRecording();
-      } else {
-        // Switch target: stop current then start new
-        stopRecording();
-        activeRecordTarget = target;
-        startRecording();
-      }
-    } else {
-      activeRecordTarget = target;
-      startRecording();
-    }
-  }
-
-  function startRecording() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      document.getElementById('recordHint').textContent = 'Speech not supported on this browser. Please type your entry.';
-      return;
-    }
-    const isTitle  = activeRecordTarget === 'title';
-    const fieldEl  = document.getElementById(isTitle ? 'titleInputBox' : 'transcriptBox');
-    const micBtnId = isTitle ? 'titleMicBtn' : 'contentMicBtn';
-    // Sync baseText with whatever is in the field (handles manual edits while paused)
-    baseText = fieldEl.value;
-
-    recognition = new SR();
-    recognition.lang = currentLang;
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onresult = (e) => {
-      let interim = '', finalChunk = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) finalChunk += e.results[i][0].transcript + ' ';
-        else interim += e.results[i][0].transcript;
-      }
-      baseText += finalChunk;
-      fieldEl.value = baseText + interim;
-      updateSaveBtn();
-    };
-
-    recognition.onerror = (e) => {
-      stopRecording();   // resets the hint, so the reason goes in after it
-      document.getElementById('recordHint').textContent = /not-allowed|service-not-allowed/.test(e.error)
-        ? 'The microphone is blocked. Allow it in your phone settings, or type instead.'
-        : 'Mic error: ' + e.error + '. Try typing instead.';
-    };
-
-    recognition.onend = () => { if (isRecording) recognition.start(); };
-
-    recognition.start();
-    isRecording = true;
-    isPaused    = false;
-    document.getElementById(micBtnId).className   = 'field-mic-btn recording';
-    document.getElementById(micBtnId).innerHTML = PAUSE_SVG;
-    document.getElementById('stopBtn').style.display  = 'flex';
-    document.getElementById('recordHint').textContent = 'Recording ' + (isTitle ? 'title' : 'content') + '… tap to pause';
-    fieldEl.classList.add('listening');
-  }
-
-  function pauseRecording() {
-    if (recognition) {
-      recognition.onend = recognition.onresult = recognition.onerror = null;
-      try { recognition.stop(); } catch {}
-      recognition = null;
-    }
-    const isTitle  = activeRecordTarget === 'title';
-    const fieldEl  = document.getElementById(isTitle ? 'titleInputBox' : 'transcriptBox');
-    const micBtnId = isTitle ? 'titleMicBtn' : 'contentMicBtn';
-    // Sync baseText so resume picks up clean text
-    baseText = fieldEl.value;
-    isRecording = false;
-    isPaused    = true;
-    document.getElementById(micBtnId).className   = 'field-mic-btn paused';
-    document.getElementById(micBtnId).innerHTML = PLAY_SVG;
-    document.getElementById('recordHint').textContent = 'Paused — tap to resume';
-    fieldEl.classList.remove('listening');
-  }
-
-  function stopRecording() {
-    if (recognition) {
-      recognition.onend = recognition.onresult = recognition.onerror = null;
-      try { recognition.stop(); } catch {}
-      recognition = null;
-    }
-    isRecording = false;
-    isPaused    = false;
-    baseText    = '';
-    const titleBtn = document.getElementById('titleMicBtn');
-    if (titleBtn) { titleBtn.className = 'field-mic-btn idle'; titleBtn.innerHTML = MIC_SVG; }
-    const contentBtn = document.getElementById('contentMicBtn');
-    if (contentBtn) { contentBtn.className = 'field-mic-btn idle'; contentBtn.innerHTML = MIC_SVG; }
-    const stop = document.getElementById('stopBtn');
-    if (stop) stop.style.display = 'none';
-    const hint = document.getElementById('recordHint');
-    if (hint) hint.textContent = 'Tap a mic to start recording';
-    const box = document.getElementById('transcriptBox');
-    if (box) box.classList.remove('listening');
-    const titleBox = document.getElementById('titleInputBox');
-    if (titleBox) titleBox.classList.remove('listening');
-  }
-
-  function updateSaveBtn() {
-    if (document.getElementById('transcriptBox').value.trim()) document.getElementById('recordHint').classList.remove('warn');
-  }
-
-  function onTranscriptInput() { updateSaveBtn(); }
-
-  function saveEntry() {
-    const content   = document.getElementById('transcriptBox').value.trim();
-    if (!content) {
-      const hint = document.getElementById('recordHint');
-      hint.textContent = 'Write something here first';
-      hint.classList.add('warn');
-      document.getElementById('transcriptBox').focus();
-      return;
-    }
-    addCreationTag();   // a tag typed but not added still counts
-    const rawTitle  = document.getElementById('titleInputBox').value.trim();
-    const entryDate = document.getElementById('entryDate').value || todayKey();
-    const entryPrompt = document.getElementById('entryPromptInput').value.trim();
-    const stdTagIds   = TAGS.map(t => t.id);
-    const stdTagEntry = creationTags.find(t => t.category === 'tags' && stdTagIds.includes(t.label.toLowerCase()));
-    const entry = {
-      id:         'j' + Date.now(),
-      timestamp:  Date.now(),
-      date:       entryDate,
-      prompt:     entryPrompt,
-      tag:        stdTagEntry ? stdTagEntry.label.toLowerCase() : null,
-      title:      rawTitle || generateTitle(content),
-      content,
-      customTags: stdTagEntry ? creationTags.filter(t => t !== stdTagEntry) : [...creationTags],
-    };
-    journal.unshift(entry);
-
-    // Auto-tick the Journal habit for the entry's date
-    const entryLog = getLog(entryDate);
-    entryLog.habits['h-journal'] = 'full';
-    persist();
-
-    stopRecording();
-    closeNewEntry();
-    renderJournal();
-    clearEntryForm();
-  }
-
-  // ── ENTRY DETAIL ────────────────────────────────────────────────────────────
-  function openEntry(id) {
-    const entry = journal.find(e => e.id === id);
-    if (!entry) return;
-    currentDetailId = id;
-
-    document.getElementById('entryViewMode').style.display = '';
-    document.getElementById('entryEditMode').style.display = 'none';
-
-    const tagObj = TAGS.find(t => t.id === entry.tag);
-    const tagDisplay = tagObj ? tagObj.label : (entry.tag || '');
-    document.getElementById('detailTagWrap').innerHTML = entry.tag
-      ? `<span class="entry-tag-pill tag-${entry.tag}">${escHtml(tagDisplay)}</span>` : '';
-    document.getElementById('detailTitle').textContent   = entry.title;
-    document.getElementById('detailMeta').textContent    = formatEntryDate(entry.date) + ' · ' + entry.prompt;
-    document.getElementById('detailContent').textContent = entry.content;
-    document.getElementById('tagLabelInput').value = '';
-    renderDetailTags();
-
-    showModal('entryDetailModal');
-  }
-
-  function closeEntryDetail() {
-    if (document.getElementById('entryEditMode').style.display !== 'none' && editChanged() && !confirm('Discard your changes?')) return;
-    hideModal('entryDetailModal');
-  }
-
-  function handleDetailOverlayClick(e) {
-    if (e.target === document.getElementById('entryDetailModal')) closeEntryDetail();
-  }
-
-  function deleteEntry() {
-    if (!confirm('Delete this entry?')) return;
-    const gone = journal.find(e => e.id === currentDetailId);
-    journal = journal.filter(e => e.id !== currentDetailId);
-    // The tick came from the entry, so it goes with the last one of that day. A status set by hand stays.
-    if (gone && !journal.some(e => e.date === gone.date) && logs[gone.date]?.habits['h-journal'] === 'full') delete logs[gone.date].habits['h-journal'];
-    persist();
-    closeEntryDetail();
-    renderJournal();
-  }
-
-  // ── TAG MANAGEMENT ──────────────────────────────────────────────────────────
-  function renderDetailTags() {
-    const entry = journal.find(e => e.id === currentDetailId);
-    if (!entry) return;
-    const row = document.getElementById('customTagsRow');
-    const tags = entry.customTags || [];
-    row.innerHTML = tags.length
-      ? tags.map((t, i) => `
-          <span class="ctag-pill ctag-${t.category}">
-            ${escHtml(t.label)}
-            <button class="ctag-remove" onclick="removeCustomTag(${i})">×</button>
-          </span>`).join('')
-      : '<span style="font-size:12px;color:var(--muted)">No custom tags yet</span>';
-  }
-
-  function addCustomTag() {
-    const label = document.getElementById('tagLabelInput').value.trim();
-    if (!label) return;
-    const cat   = document.getElementById('tagCatSelect').value;
-    const entry = journal.find(e => e.id === currentDetailId);
-    if (!entry) return;
-    if (!entry.customTags) entry.customTags = [];
-    if (entry.customTags.some(t => t.label === label)) {
-      document.getElementById('tagLabelInput').value = '';
-      return;
-    }
-    entry.customTags.push({ label, category: cat });
-    persist();
-    document.getElementById('tagLabelInput').value = '';
-    renderDetailTags();
-    renderJournal();
-  }
-
-  function removeCustomTag(idx) {
-    const entry = journal.find(e => e.id === currentDetailId);
-    if (!entry || !entry.customTags) return;
-    entry.customTags.splice(idx, 1);
-    persist();
-    renderDetailTags();
-    renderJournal();
-  }
-
-  // ── EDIT MODE ───────────────────────────────────────────────────────────────
-  function enterEditMode() {
-    const entry = journal.find(e => e.id === currentDetailId);
-    if (!entry) return;
-    document.getElementById('editTextarea').value   = entry.content;
-    document.getElementById('editTitleInput').value = entry.title;
-    document.getElementById('editDateInput').value  = entry.date;
-    document.getElementById('editDateInput').max    = todayKey();
-    document.getElementById('entryViewMode').style.display = 'none';
-    document.getElementById('entryEditMode').style.display = '';
-  }
-
-  function editChanged() {
-    const entry = journal.find(e => e.id === currentDetailId);
-    return !!entry && (document.getElementById('editTextarea').value !== entry.content ||
-      document.getElementById('editTitleInput').value !== entry.title || document.getElementById('editDateInput').value !== entry.date);
-  }
-
-  function saveEdit() {
-    const content  = document.getElementById('editTextarea').value.trim();
-    const title    = document.getElementById('editTitleInput').value.trim();
-    const newDate  = document.getElementById('editDateInput').value || todayKey();
-    if (!content) { alert('An entry needs some text. To remove it, use Delete.'); return; }
-    const entry = journal.find(e => e.id === currentDetailId);
-    if (!entry) return;
-    const oldDate  = entry.date;
-    entry.content  = content;
-    entry.title    = title || generateTitle(content);
-    entry.date     = newDate;
-
-    // Tick journal habit for new date. Editing the words alone leaves the day's status as it was set.
-    const newLog = getLog(newDate);
-    if (newDate !== oldDate || !newLog.habits['h-journal']) newLog.habits['h-journal'] = 'full';
-    // If date changed and no other entries remain on old date, untick old date
-    if (newDate !== oldDate) {
-      const stillOnOldDate = journal.some(e => e.id !== currentDetailId && e.date === oldDate);
-      if (!stillOnOldDate) {
-        const oldLog = getLog(oldDate);
-        delete oldLog.habits['h-journal'];
-      }
-    }
-    persist();
-
-    // Refresh view mode
-    document.getElementById('detailContent').textContent = entry.content;
-    document.getElementById('detailTitle').textContent   = entry.title;
-    document.getElementById('detailMeta').textContent    = formatEntryDate(entry.date) + ' · ' + entry.prompt;
-    cancelEdit();
-    renderJournal();
-  }
-
-  function cancelEdit() {
-    document.getElementById('entryViewMode').style.display = '';
-    document.getElementById('entryEditMode').style.display = 'none';
-  }
-
-  // ── OBSIDIAN EXPORT ─────────────────────────────────────────────────────────
-  function exportToObsidian() {
-    const entry = journal.find(e => e.id === currentDetailId);
-    if (!entry) return;
-    const blob = new Blob([generateMd(entry)], { type: 'text/markdown' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href     = url;
-    a.download = sanitizeFilename(entry.title) + '.md';
-    a.click();
-    URL.revokeObjectURL(url);
-    entry.exported = true;
-    persist();
-    // Update meta line to show exported
-    document.getElementById('detailMeta').textContent =
-      formatEntryDate(entry.date) + ' · ' + entry.prompt + ' · exported';
-    renderJournal();
   }
 
   // ── AUTH ────────────────────────────────────────────────────────────────────
@@ -3198,10 +2169,14 @@ ${entry.content}
 
   function doSignOut() {
     if (unsubSnapshot) { unsubSnapshot(); unsubSnapshot = null; }
-    // Send anything unsent while still signed in, but never hang on a bad connection.
-    const sent = Promise.race([sync.push(), new Promise(r => setTimeout(r, 3000))]);
+    // Send anything unsent while still signed in, but never hang on a bad connection. What stays unsent waits on this device.
+    pushStore();
+    const sent = Promise.race([Promise.all([sync.push(), store.cards.sent()]), new Promise(r => setTimeout(r, 3000))]);
     t13(() => Thirteen.disconnectUser());
-    sent.then(() => { sync.close(); signOut(auth); });
+    sent.then(() => {
+      if ((sync.waiting() || store.cards.waiting()) && !confirm('Some of your work has not reached your account yet. It stays on this device and is sent when you sign in here again. Sign out anyway?')) { location.reload(); return; }
+      sync.close(); signOut(auth);
+    });
   }
 
   // ── WORKOUT MODULE: daily full-body "snacks", scored as a game ─────────────
@@ -3220,7 +2195,7 @@ ${entry.content}
     { id: 'shrug',  name: 'Shrugs',                trigger: 'Waiting on the kettle or a file', w: 15, r: 12, range: '10–15',        level: 15, cue: 'Straight up, 1-second pause, no rolling' },
   ];
   const SNACK_MAX_SETS = 3;     // more than 3 of one lift a day is grinding, not progress
-  const SNACK_TARGET   = 25;    // XP that keeps the streak alive
+  const SNACK_TARGET   = 25;    // XP that makes the day count
   const SNACK_CLEAR    = 5;     // Full Body Clear bonus
   const SNACK_RECORD   = 3;     // XP per Boss-fight record
   const SNACK_SUN_WALK = 30;    // Sunday counts with core + this many walk minutes
@@ -3294,13 +2269,11 @@ ${entry.content}
     return out;
   }
 
-  // Consecutive qualifying days ending today (or yesterday, while today is still open).
-  function snackStreak() {
-    let d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const k = x => dateKey(x.getFullYear(), x.getMonth(), x.getDate());
-    if (!snackScore(k(d)).qualifies) d.setDate(d.getDate() - 1);
+  // How many of the last 30 days reached the target.
+  function snackDays() {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     let n = 0;
-    while (n < 3650 && snackScore(k(d)).qualifies) { n++; d.setDate(d.getDate() - 1); }
+    for (let i = 0; i < 30; i++) { if (snackScore(dateKey(d.getFullYear(), d.getMonth(), d.getDate())).qualifies) n++; d.setDate(d.getDate() - 1); }
     return n;
   }
 
@@ -3381,7 +2354,7 @@ ${entry.content}
     const isFri = today.getDay() === 5;
     const s    = logs[todK]?.snack || { sets: {}, core: 0, walk: 0, pass: {} };
     const sc   = snackScore(todK);
-    const streak = snackStreak();
+    const daysHit = snackDays();
     const pct  = Math.min(100, Math.round(sc.xp / SNACK_TARGET * 100));
     const recordsToday = snackRecords(todK);
 
@@ -3390,7 +2363,7 @@ ${entry.content}
         ? ['Heavy day · Boss fight', 'One set of each lift to failure. Beat last Friday for +3 XP each']
         : ['Heavy day', 'Sets close to your limit (1–2 reps left) score 2 XP'],
       light: ['Light day', 'Stop 3–4 reps short. Make up the XP by walking more'],
-      rest:  ['Rest day', `Walk + core only. Core × 2 and ${SNACK_SUN_WALK} min walking keep your streak`],
+      rest:  ['Rest day', `Walk + core only. Core × 2 and ${SNACK_SUN_WALK} min walking make the day count`],
     };
     const [dayTitle, daySub] = DAY_INFO[type];
 
@@ -3413,7 +2386,7 @@ ${entry.content}
 
     const tiles = `
       <section class="tiles desk-only" aria-label="Summary">
-        <div class="tile"><span class="tile-lbl">Streak</span><span class="tile-val">${streak} ${streak === 1 ? 'day' : 'days'}</span><span class="tile-sub">Days at ${SNACK_TARGET} XP or more</span></div>
+        <div class="tile"><span class="tile-lbl">Last 30 days</span><span class="tile-val">${daysHit} ${daysHit === 1 ? 'day' : 'days'}</span><span class="tile-sub">Days at ${SNACK_TARGET} XP or more</span></div>
         <div class="tile"><span class="tile-lbl">XP today</span><span class="tile-val">${sc.xp} / ${SNACK_TARGET}</span><div class="bar"><div class="bar-fill" style="width:${pct}%"></div></div></div>
         <div class="tile"><span class="tile-lbl">Full Body Clears this week</span><span class="tile-val">${weekClears}</span><span class="tile-sub">${weekXp} XP this week</span></div>
         <div class="tile"><span class="tile-lbl">Boss records this week</span><span class="tile-val">${weekRecords}</span><span class="tile-sub">Friday sets that beat the last one</span></div>
@@ -3426,14 +2399,14 @@ ${entry.content}
             <h2 class="ws-title" id="snkH">${escHtml(dayTitle)}</h2>
             <div class="ws-sub">${escHtml(daySub)}</div>
           </div>
-          <div class="snk-streak" title="Streak"><b>${streak}</b><span>day streak</span></div>
+          <div class="snk-streak" ><b>${daysHit}</b><span>of the last 30 days</span></div>
         </div>
         <div class="ws-progress"><div class="ws-bar"><div class="ws-fill" style="width:${pct}%"></div></div><span class="ws-lbl">${sc.xp} / ${SNACK_TARGET} XP</span></div>
         <div class="snk-badges">
           <span class="snk-badge${sc.clear ? ' on' : ''}">${sc.clear ? 'Full Body Clear +5' : `Clear ${sc.cleared + (sc.coreDone ? 1 : 0)}/${SNACK_EX.length + 1}`}</span>
           <span class="snk-badge${sc.walk ? ' on' : ''}">Walk ${sc.walk} min</span>
           ${recordsToday.length ? `<span class="snk-badge on">${recordsToday.length} Boss ${recordsToday.length === 1 ? 'record' : 'records'}</span>` : ''}
-          ${sc.qualifies ? '<span class="snk-badge on">Streak kept</span>' : ''}
+          ${sc.qualifies ? '<span class="snk-badge on">Today counts</span>' : ''}
         </div>
       </section>`;
 
@@ -3534,7 +2507,7 @@ ${entry.content}
           <li>Core × 2 rounds: 3 XP. Walk: 2 XP per 10 min.</li>
           <li>Full Body Clear (every lift × 2 + core × 2): +5.</li>
           <li>Friday Boss set beats last Friday: +3 per lift.</li>
-          <li>${SNACK_TARGET} XP keeps the streak. Sunday: core × 2 + ${SNACK_SUN_WALK} min walk.</li>
+          <li>${SNACK_TARGET} XP makes the day count. Sunday: core × 2 + ${SNACK_SUN_WALK} min walk.</li>
           <li>Max 3 sets of a lift a day. Back or elbow pain: use the injury pass.</li>
           <li>First set of the day: half effort, as a warm-up.</li>
         </ul>
@@ -3557,27 +2530,30 @@ ${entry.content}
   // ── INIT ────────────────────────────────────────────────────────────────────
   (function init() {
     t13(() => Thirteen.mount(document.getElementById('view-t13')));
+    t13(() => Journal.mount(document.getElementById('view-journal')));
+    t13(() => Life.mount(document.getElementById('view-life')));
+    document.body.dataset.view = 't13';
     renderHeader('t13');
     const rollDay = () => {
       const now = new Date();
       if (now.toDateString() === today.toDateString()) return;
-      // An untouched entry date, and the month Habits shows, move on with the day.
-      const was = todayKey(), box = document.getElementById('entryDate'), onMonth = calYear === today.getFullYear() && calMonth === today.getMonth();
+      // The month Habits shows moves on with the day.
+      const onMonth = calYear === today.getFullYear() && calMonth === today.getMonth();
       today = now;
-      if (box.value === was) box.value = todayKey();
-      box.max = todayKey();
       if (onMonth) { calYear = today.getFullYear(); calMonth = today.getMonth(); }
       renderHeader(activeView());
       renderActive();
     };
     setInterval(rollDay, 30000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rollDay(); else sync.push(); });
-    window.addEventListener('online', () => sync.push());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rollDay(); else { sync.push(); pushStore(); } });
+    window.addEventListener('online', () => { sync.push(); pushStore(); });
     document.addEventListener('keydown', modalKeys);
-    renderPromptChips();
-    placeJournalEditor(true);
-    // Crossing the desktop breakpoint: move the entry form and redraw the open view.
-    DESKTOP.addEventListener('change', () => { if (window.matchMedia('print').matches) return; placeJournalEditor(false); if (activeView() !== 't13') go(activeView()); });
+    // Crossing the desktop breakpoint: redraw the open view.
+    DESKTOP.addEventListener('change', () => { if (window.matchMedia('print').matches) return; if (activeView() !== 't13') go(activeView()); });
+
+    // The iPhone's keyboard lies over the page. What it covers is known only from here.
+    const vv = window.visualViewport;
+    if (vv) { const fit = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)), up = kb > 120; document.documentElement.style.setProperty('--kb', (up ? kb : 0) + 'px'); document.documentElement.classList.toggle('kbup', up); }; vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -3597,16 +2573,9 @@ ${entry.content}
     calPickHabit, calSelectDay, calTapDay, calSetStatus, calAdjJDI,
     signInWithGoogle, doSignOut,
     adjModalJDI, closeModal, handleOverlayClick, addHabit, removeHabit,
-    exportBackup, importBackup, toggleSelectionMode,
-    exportSelected, openNewEntry, closeNewEntry, cancelNewEntry, showStep, selectPrompt, usePrompt,
-    selectBlankEntry, setLang, toggleRecording, startRecording,
-    pauseRecording, stopRecording, addCreationTag, removeCreationTag,
-    saveEntry, openEntry, closeEntryDetail, handleDetailOverlayClick,
-    deleteEntry, addCustomTag, removeCustomTag, enterEditMode,
-    saveEdit, cancelEdit, exportToObsidian, onTranscriptInput,
-    applyFilters, setCatFilter, setTagFilter, toggleSelectEntry,
+    exportBackup, importBackup, openMore, closeMore, newEntry, openOld, closeOld, exportPhotos: () => Journal.exportPhotos(),
     snackAdj, snackToggle, snackLogSet, snackRemoveSet, snackTogglePass, snackCore, snackWalk,
-    snackScore, snackStreak, snackRecords,
+    snackScore, snackDays, snackRecords,
   });
 </script>
 </body>

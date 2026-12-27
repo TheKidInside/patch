@@ -20,7 +20,7 @@ let html = fs.readFileSync(path.join(app, 'index.html'), 'utf8')
   .replace("navigator.serviceWorker.register('sw.js')", 'Promise.resolve()')
   .replace('</body>', '<script type="module" src="/tests/drive.js"></script></body>');
 
-const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp' };
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(html); }
@@ -32,15 +32,16 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
+const mine = [];                 // only this run's own browser profiles are cleared away: another run may be going
 const edge = (args) => new Promise((resolve, reject) => execFile(EDGE,
-  ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${path.join(out, 'profile-' + Math.random().toString(36).slice(2))}`, '--virtual-time-budget=150000', ...args],
+  ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${mine[mine.push(path.join(out, 'profile-' + Math.random().toString(36).slice(2))) - 1]}`, '--virtual-time-budget=150000', ...args],
   { maxBuffer: 20e6, timeout: 90000 }, (e, stdout) => (e ? reject(e) : resolve(stdout))));
 
 let failed = 0;
-const runs = [['desk', '1360,1000'], ['phone', '500,900'], ['check-desk', '1360,1000'], ['check-phone', '500,900'], ['check-late', '500,900'], ['week-desk', '1360,1000'], ['week-phone', '500,900'], ['week-late-desk', '1360,1000'], ['week-late-phone', '500,900'], ['patch-desk', '1360,1000'], ['patch-phone', '500,900']];
+const runs = [['desk', '1360,1000'], ['phone', '500,900'], ['check-desk', '1360,1000'], ['check-phone', '500,900'], ['check-late', '500,900'], ['week-desk', '1360,1000'], ['week-phone', '500,900'], ['week-late-desk', '1360,1000'], ['week-late-phone', '500,900'], ['row-desk', '1360,1000'], ['row-phone', '500,900'], ['patch-desk', '1360,1000'], ['patch-phone', '500,900']];
 const shots = [['squares', '1360,1900'], ['plan', '1360,768'], ['setup', '1360,1000'], ['phone', '500,1000'], ['today', '1360,900'], ['table', '1360,1100'], ['phoneplan', '500,1900'], ['phonetable', '500,2400'], ['blankplan', '1500,1500'], ['blanktable', '1360,1100'], ['editplan', '1360,1500'], ['year', '1360,1400'], ['yearedit', '1360,900'], ['phoneyear', '500,1700'], ['linear', '1440,900'], ['linearedit', '1440,900'], ['linearbyday', '1440,900'], ['lineardense', '1440,1500'], ['linearroutine', '1440,900'], ['phonelinear', '500,1000'], ['check-home', '500,900'], ['check-ask', '500,900'], ['check-why', '500,900'], ['check-night', '500,900'], ['check-start', '500,900'], ['check-numbers', '500,900'], ['check-ask-pc', '1360,1000'], ['check-line-pc', '1360,1000'], ['week-home', '500,900'], ['week-back', '500,900'], ['week-ahead', '500,1150'], ['week-add', '500,1150'], ['week-done', '500,900'], ['week-tired', '500,900'], ['week-back-pc', '1360,1000'], ['week-reset', '500,900'], ['week-reset-pc', '1360,1000'], ['week-reset-missed', '500,900']];
-const only = process.argv[3] || '';
-const jobs = (only ? [] : runs).map(([name, size]) => async () => {
+const only = process.argv[2] === 'shots' ? process.argv[3] || '' : '', some = process.argv[2] === 'shots' ? '' : process.argv[2] || '';     // node tests/ui.mjs patch   only the runs with "patch" in the name
+const jobs = (only ? [] : runs.filter(([n]) => n.includes(some))).map(([name, size]) => async () => {
   const dom = await edge([`--window-size=${size}`, '--dump-dom', `${base}?run=${name}`]);
   const m = /<pre id="result">([\s\S]*?)<\/pre>/.exec(dom);
   const text = m ? m[1].replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&') : 'FAIL the driver never finished';
@@ -55,6 +56,6 @@ if (process.argv[2] === 'shots') {
 await Promise.all(Array.from({ length: Math.max(3, Math.min(6, os.cpus().length >> 1)) }).map(async () => { for (let job; (job = jobs.shift());) await job(); }));
 if (process.argv[2] === 'shots') console.log('\nscreenshots in ' + out);
 server.close();
-for (const d of fs.readdirSync(out)) if (d.startsWith('profile-')) fs.rmSync(path.join(out, d), { recursive: true, force: true, maxRetries: 3 });
+for (const d of mine) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3 }); } catch { /* still held by the browser: left behind */ }
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

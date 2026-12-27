@@ -39,21 +39,21 @@ export function replay(base, mine, cloud) {
   return {
     habits: overlayList(base.habits, mine.habits, cloud.habits || mine.habits),
     logs: overlay(base.logs, mine.logs, cloud.logs || mine.logs),
-    journal: overlayList(base.journal, mine.journal, cloud.journal || mine.journal),
   };
 }
 
 // Keeps this device and the cloud copy in step, one user at a time.
 // What both last agreed on is kept on the device, so work done offline is still known to be new after the app was closed.
-//   get() gives {habits, logs, journal}; set(rec) puts one on the screen and on the device.
+//   get() gives {habits, logs}; set(rec) puts one on the screen and on the device.
+// The account's record also holds the old journal list. It is passed through as it is and never changed again: entries live in cards.js now.
 //   store is localStorage; note(text) says when saving to the cloud is not working.
-const pick = (d) => ({ habits: d.habits || [], logs: d.logs || {}, journal: d.journal || [] });
+const pick = (d) => ({ habits: d.habits || [], logs: d.logs || {} });
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const UNSENT = '"unsent"';   // no room for the whole record, only for the fact that something here was not sent
 const FULL = 'This device is out of space. Keep the app open until you are online.';
 export function makeSync({ get, set, store, note = () => {}, wait = 600, retry = 30000 }) {
   let key = '', rec = null, tx = null, timer = null, busy = false, again = false, later = null, turn = 0, full = false, heard = false;
-  // This record must never disagree with what is saved beside it: a base newer than the saved journal would read as entries
+  // This record must never disagree with what is saved beside it: a base newer than what is saved would read as habits
   // you deleted. So when either cannot be saved there is no record at all, and next time the cloud copy is simply taken.
   const drop = () => { if (key) store.removeItem(key); };
   const keep = () => { if (full) return; try { store.setItem(key, JSON.stringify(rec)); } catch { drop(); note(FULL); if (rec.dirty) try { store.setItem(key, UNSENT); } catch { /* not even that fits */ } } };
@@ -67,8 +67,8 @@ export function makeSync({ get, set, store, note = () => {}, wait = 600, retry =
     key = 'patch-sync-' + uid;
     if (full) drop();                    // what is saved on this device is not to be trusted against an old base
     try { rec = JSON.parse(store.getItem(key)); } catch { rec = null; }
-    // Entries and habits only this device has are added. Counts are left to the cloud: there is no telling which were sent.
-    if (rec === JSON.parse(UNSENT)) rec = { base: { habits: [], logs: copy(get().logs), journal: [] }, dirty: true, last: null };
+    // Habits only this device has are added. Counts are left to the cloud: there is no telling which were sent.
+    if (rec === JSON.parse(UNSENT)) rec = { base: { habits: [], logs: copy(get().logs) }, dirty: true, last: null };
     if (!rec?.base) rec = { base: copy(get()), dirty: false, last: null };
     tx = run;
   }

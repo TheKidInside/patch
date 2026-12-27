@@ -9,6 +9,30 @@ service cloud.firestore {
       match /thirteen/{docId} {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
+
+      // One record per thing (cards.js). Each carries its own id, u = when it was changed (device clock) and at = when the
+      // server got it, which the app reads by, so it can only be the server's own time. Deleting is a mark (gone), so other
+      // devices hear of it: nothing is ever removed for real.
+      function mine() { return request.auth != null && request.auth.uid == uid; }
+      function card(id) {
+        let r = request.resource.data;
+        return r.id == id && id.size() <= 200 && r.u is number && r.at == request.time && r.keys().size() <= 60
+          && (!('gone' in r) || r.gone is bool);
+      }
+      match /journal/{id}   { allow read: if mine(); allow create, update: if mine() && card(id); }
+      match /crests/{id}    { allow read: if mine(); allow create, update: if mine() && card(id); }
+      match /goals/{id}     { allow read: if mine(); allow create, update: if mine() && card(id); }
+      match /visions/{id}   { allow read: if mine(); allow create, update: if mine() && card(id); }
+      match /decisions/{id} { allow read: if mine(); allow create, update: if mine() && card(id); }
+      match /tags/{id}      { allow read: if mine(); allow create, update: if mine() && card(id); }
+      match /ratings/{id}   { allow read: if mine(); allow create, update: if mine() && card(id); }
+
+      // One shrunk picture each, as text (store.js keeps them under 250 KB, which is 342,000 letters).
+      match /photos/{id} {
+        allow read: if mine();
+        allow create, update: if mine() && card(id) && request.resource.data.d is string && request.resource.data.d.size() <= 400000
+          && request.resource.data.d.matches('data:image/.*');
+      }
     }
 
     match /inviteCodes/{code} {

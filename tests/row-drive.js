@@ -2,7 +2,7 @@
 const START = '2027-01-03', NEXT = '2027-04-04', D = '2027-01-21';
 export async function run({ mode, $, text, view, press, type, choose, check, saved, settle, sleep, tab, seed, cards, goalId, real }) {
   const phone = /phone/.test(mode), act = (a, v) => press(`[data-act="${a}"]${v === undefined ? '' : `[data-v="${v}"]`}`);
-  const T = await import('/thirteen.js'), goal = (t) => cards('goals').find((g) => g.t === t), rec = (p) => window.__db['users/test/' + p], live = () => Object.values(saved().goals).filter((g) => !g.gone), on = (a, v) => $(`[data-act="${a}"][data-v="${v}"]`).getAttribute('aria-pressed') === 'true';
+  const T = await import('/thirteen.js'), R = await import('/row-core.js'), goal = (t) => cards('goals').find((g) => g.t === t), rec = (p) => window.__db['users/test/' + p], live = () => Object.values(saved().goals).filter((g) => !g.gone), on = (a, v) => $(`[data-act="${a}"][data-v="${v}"]`).getAttribute('aria-pressed') === 'true';
   const fits = async (name) => { for (const w of phone ? [320, 375, 414] : [0]) { if (w) view().style.maxWidth = w + 'px'; await sleep(30); check(`${name} fits${w ? ' ' + w + 'px' : ''}`, view().scrollWidth <= view().clientWidth + 1, `${view().scrollWidth} > ${view().clientWidth}`); view().style.maxWidth = ''; } };
   // The cards go up in small batches, so wait for what is expected, in real time.
   const soon = async (name, f, extra) => { await sleep(600); await real(f); check(name, f(), extra?.()); };
@@ -34,12 +34,28 @@ export async function run({ mode, $, text, view, press, type, choose, check, sav
   check('crest, pillar and aim are saved', goal('Trend pages in the pack').crests.join() === 'work' && goal('Trend pages in the pack').pillar === 'Creation' && goal('Trend pages in the pack').aims['2027'] === 'A pack that <i>explains</i> itself');
 
   // today
-  tab('day'); type($('[data-k="text-0"]'), 'Send it'); choose($('[data-k="goal-0"]'), goalId('Work')); await settle();
+  tab('day'); type($('[data-k="text-0"]'), 'Send it'); press(`[data-act="lrgoal"][data-i="0"][data-v="${goalId('Work')}"]`); await settle();
   T.tickTask(D, 0, true); await settle(); check('a tick from another page is the same tick', saved().days[D].items[0].done && $('[data-k="done-0"]').getAttribute('aria-pressed') === 'true');
   T.tickTask('2027-01-22', 0, true); check('a day still to come cannot be ticked', !saved().days['2027-01-22']);
-  press('.l-item.must [data-act="lrtag"]'); await sleep(120); const dlg = document.querySelector('dialog.lfd');
-  check('the crest picker opens with the crest of its goal', dlg?.querySelector('[data-v="work"]')?.getAttribute('aria-pressed') === 'true'); dlg.querySelector('[data-v="kids"]').click(); dlg.querySelector('[data-l="done"]').click(); await settle();
+  check('the goal brings its crest', on('lrwear', 'work')); act('lrwear', 'kids'); await settle();
   check('its crests are saved apart from the goal', cards('tags').some((t) => t.crests.join() === 'work,kids') && goal('Trend pages in the pack').crests.join() === 'work', JSON.stringify(cards('tags')));
+  // writing the day: the bar folds, one empty circle waits, Enter goes on
+  const line = (i) => $(`.l-item[data-i="${i}"]`), box = (i) => line(i).querySelector('textarea'), shown = (i) => line(i).offsetHeight > 0, enter = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const item = (i) => saved().days[D].items[i], pickOn = (i, a, v) => line(i).querySelector(`[data-act="${a}"][data-v="${v}"]`).click();
+  document.activeElement?.blur(); await sleep(50);
+  check('one empty circle waits, not two', shown(1) && !shown(2) && !$('.l-item.open') && !/If there is room|No goal/.test($('.l-plan').textContent));
+  box(0).focus(); check('writing opens the bar', line(0).matches('.open') && !line(1).matches('.open') && line(0).querySelector('.b-goals').offsetHeight > 0);
+  enter(box(0)); check('Enter goes to the next line', document.activeElement === box(1) && line(1).matches('.open') && !line(0).matches('.open'));
+  type(box(1), 'Buy bread'); check('the next empty one shows while typing', shown(2) && !line(1).matches('.vacant'));
+  box(1).setSelectionRange(3, 3); pickOn(1, 'lrgoal', famId); check('a goal is one tap and the cursor stays put', document.activeElement === box(1) && box(1).selectionStart === 3 && line(1).matches('.open'));
+  pickOn(1, 'lrbar', '1~crests'); check('the shield swaps goals for crests', line(1).querySelector('.b-crests').offsetHeight > 0 && !line(1).querySelector('.b-goals').offsetHeight && document.activeElement === box(1));
+  pickOn(1, 'lrwear', 'chores'); check('crests stay open for a second one', line(1).querySelector('.b-crests').offsetHeight > 0 && on('lrwear', 'kids') !== undefined);
+  type(box(1), 'Buy bread and milk'); box(1).blur(); await settle();
+  check('more words keep the crest', cards('tags').some((t) => t.id === R.taskTag(D, 'Buy bread and milk') && t.crests.includes('chores')) && item(1).g === famId && !$('.l-item.open'), JSON.stringify(cards('tags')));
+  tab('goals'); tab('day'); check('and it shows on the line', /Family/.test(line(1).querySelector('.l-tagged').textContent) && !!line(1).querySelector('.l-tagged .l-wear'));
+  pickOn(0, 'lrbar', '0~time'); check('the time opens its choices without the keyboard', line(0).querySelector('.b-time').offsetHeight > 0 && document.activeElement.tagName === 'BUTTON');
+  pickOn(0, 'lrtime', '08:00'); check('a time is one tap', item(0).at === '08:00' || $('.l-time').textContent === '8:00 AM', $('.l-time').textContent); await settle(); check('and is saved', item(0).at === '08:00');
+  document.activeElement?.blur(); await sleep(50); type(box(1), ''); await settle(); check('an emptied line folds away again', shown(1) && !shown(2) && !item(1).t);
   act('lrfloor', 'Rest'); await settle(); check('a pillar without a goal keeps a small habit', cards('goals').length >= 5 && !!rec('goals/floorRest')?.habit && window.__db['users/test'].habits.some((h) => h.id === rec('goals/floorRest').habit));
   act('lrhabit', rec('goals/floorRest').habit); await settle(); check('and its tick is the habit’s own tick', window.__db['users/test'].logs[D].habits[rec('goals/floorRest').habit] === 'full' && on('lrhabit', rec('goals/floorRest').habit));
   await fits('Today');
@@ -62,8 +78,8 @@ export async function run({ mode, $, text, view, press, type, choose, check, sav
 
   // resets
   const nav = (id) => document.getElementById('nav-' + id).hasAttribute('aria-current');
-  tab('reset'); check('the menu follows to Reset', nav('reset') && !nav('t13') && !!$('.lr-reset')); tab('week'); check('and back', nav('t13') && !nav('reset') && $('.l-tab[aria-current]').dataset.v === 'week');
-  tab('reset'); window.go('t13'); check('13 weeks leads out of Reset', !!$('.lr') && !$('.lr-reset'));
+  press('[data-act="lrtab"][data-v="reset"]'); check('Reset is a tab of Today', nav('t13') && !nav('plan') && !!$('.lr-reset')); tab('week'); check('the menu follows to Plan', nav('plan') && !nav('t13') && $('.l-tab[aria-current]').dataset.v === 'week');
+  tab('reset'); window.go('t13'); check('Today leads out of Reset', !!$('.lr') && !$('.lr-reset'));
   window.go('reset'); for (const r of ['day', 'week', 'block', 'cycle', 'year']) { act('lrrt', r); await fits('the ' + r + ' reset'); }
   act('lrrt', 'block'); act('lrstep', 'block~0'); act('lrhungry', 'Rest'); await settle(); check('the 4-week reset is kept', rec('visions/r-b' + START).ticks[0] === 1 && rec('visions/r-b' + START).hungry === 'Rest' && on('lrhungry', 'Rest'));
   act('lrrt', 'cycle'); check('goals close in week 13, not before', $('[data-act="lrclose"]').disabled && /28 March/.test(text()));
@@ -76,7 +92,7 @@ export async function run({ mode, $, text, view, press, type, choose, check, sav
   act('lrclose', goal('Trend pages in the pack').id + '~done'); act('lrclose', fam.id + '~carried'); await settle();
   check('done and carried are kept, with their count', goal('Trend pages in the pack').cycles[START].r === 'done' && goal('Trend pages in the pack').cycles[START].n === 1 && !!goal('Homeschool term one').cycles[NEXT]?.g, JSON.stringify(goal('Trend pages in the pack').cycles));
   check('and it says what happens', /You begin with Family/.test(text()), $('.l-roll').textContent); act('lrplan'); act('lrpick', run.id);
-  await soon('one more is chosen for the next 13 weeks only', () => !!goal('Run ten kilometres').cycles?.[NEXT]?.g && live().length === 3 && nav('t13'), () => JSON.stringify([goal('Run ten kilometres'), live().length, nav('t13'), $('.l-status')?.textContent]));
+  await soon('one more is chosen for the next 13 weeks only', () => !!goal('Run ten kilometres').cycles?.[NEXT]?.g && live().length === 3 && nav('plan'), () => JSON.stringify([goal('Run ten kilometres'), live().length, nav('plan'), $('.l-status')?.textContent]));
   document.activeElement?.blur(); window.__addDays(7); document.dispatchEvent(new Event('visibilitychange')); await settle();
   check('the next 13 weeks start by themselves', saved().settings.start === NEXT && live().map((g) => g.name).sort().join() === 'Family,Run ten kilometres', JSON.stringify([saved().settings, live()]));
   check('a goal left open keeps its result', goal('Thirteen live on PC').cycles[START].r === 'open'); check('and the days before are untouched', saved().days[D].items[0].done);

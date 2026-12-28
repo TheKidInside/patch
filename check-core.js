@@ -28,13 +28,13 @@ export function signal(state, key, a) {
   if (a.n === 3) return 'drift';
   return '';
 }
-// What could be on tomorrow's list: the must-do already written there, what today left unfinished, then the week's tactics.
+// What could be on tomorrow's list: the must-do already written there, what today left unfinished, then the week's lines, except those waiting for a later day.
 export function choices(state, key) {
   const next = addDays(key, 1), there = dayItems(state, next)[0], out = [];
   const add = (t, g, w) => { t = t.trim(); if (t && !out.some((x) => x.t === t)) out.push({ t, g: g || '', w: w || '' }); };
   add(there.t, there.g, there.w);
   for (const it of dayItems(state, key)) if (!it.done) add(it.t, it.g, it.w);
-  for (const t of tacticsFor(state, weekStart(next))) if (!t.done) add(t.t, t.g, t.id);
+  for (const t of tacticsFor(state, weekStart(next))) if (!t.done && !(t.day > next)) add(t.t, t.g, t.id);
   return out.slice(0, 5);
 }
 // Did this check write tomorrow's must-do? Tapping a line that was already there does not make it ours to replace. Ask before planNext.
@@ -50,7 +50,7 @@ export function planNext(state, key, job, now, spareId, mayReplace = true) {
   const mine = mayReplace && was.t.trim() === state.checks[key]?.j;
   if (was.t.trim() && was.t.trim() !== job.t && !mine) {
     const free = dayItems(state, next).findIndex((it, i) => i && !it.t.trim());
-    if (free > 0) { const { u, ...old } = was; setItem(state, next, free, old, now); kept = `“${was.t.trim()}” moved to “If there is room”.`; }
+    if (free > 0) { const { u, ...old } = was; setItem(state, next, free, old, now); kept = `“${was.t.trim()}” moved to line ${free + 1}.`; }
     else { state.parked[spareId] = { t: was.t.trim(), u: now }; kept = `“${was.t.trim()}” moved to the parking box.`; }
   }
   setItem(state, next, 0, { t: job.t, g: job.g, w: job.w, at: job.at, f: job.f || '', done: was.t.trim() === job.t ? was.done : false }, now);

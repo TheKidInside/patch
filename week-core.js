@@ -27,13 +27,13 @@ export function gladChoices(state, sunday) {
   goalList(state).forEach((g) => { if (g.drive && drivesIn(state, g.id, last)) add(g.drive); });
   return out.slice(0, 4);
 }
-// Unfinished tactics since the last full reset (four weeks at most), so a tired or missed Sunday loses nothing, and the ones this reset already decided on, so an answer can be changed.
+// Unfinished bare-minimum lines (what was extra is never owed) since the last full reset (four weeks at most), so a tired or missed Sunday loses nothing, and the ones this reset already decided on, so an answer can be changed.
 export function leftovers(state, sunday) {
   const v = state.resets[sunday]?.v || {};
   const list = [];
   for (let k = 1; k <= 4; k++) {
     const w = addDays(sunday, -7 * k), r = state.resets[w];
-    tacticsFor(state, w).forEach((t) => { if (!t.done) list.push({ id: t.id, t: t.t, g: t.g }); });
+    tacticsFor(state, w).forEach((t) => { if (!t.done && t.l === 1) list.push({ id: t.id, t: t.t, g: t.g }); });
     if (r && !r.q) break;
   }
   for (const [id, was] of Object.entries(v)) {
@@ -49,7 +49,7 @@ export function decide(state, sunday, v, now, on = sunday) {
   for (const { id, t } of leftovers(state, sunday)) {
     const how = v[id];
     if (!how) continue;
-    const { gone, ...old } = state.tactics[id];
+    const { gone, d, ...old } = state.tactics[id];              // the day it had was last week's
     const next = how === 'c' ? { ...old, t, gone: true } : { ...old, t: named(t, how), w: sunday };
     if (next.t !== old.t || next.w !== old.w || !!next.gone !== !!gone) state.tactics[id] = { ...next, u: Math.max(now, (old.u || 0) + 1) };
     // Lines already planned from it this week follow: renamed with it, or cleared when it is dropped.
@@ -65,12 +65,12 @@ export function decide(state, sunday, v, now, on = sunday) {
 }
 // This week's own tactics, without the leftovers.
 const own = (state, sunday) => { const ids = new Set(leftovers(state, sunday).map((l) => l.id)); return tacticsFor(state, sunday).filter((t) => !ids.has(t.id)); };
-// How many tactics over the limit the week would be. The limit is never a reason to refuse a week that kept nothing.
+// How many bare-minimum lines over the limit the week would be. The limit is never a reason to refuse a week that kept nothing.
 export function tooMany(state, sunday, v) {
   const kept = leftovers(state, sunday).filter((l) => v[l.id] === 'a' || v[l.id] === 'b').length;
-  return Math.min(kept, Math.max(0, own(state, sunday).length + kept - MAX_TACTICS));
+  return Math.min(kept, Math.max(0, own(state, sunday).filter((t) => t.l === 1).length + kept - MAX_TACTICS));
 }
-// What Monday can start with: what is already written there, what was kept, then the week's own tactics.
+// What Monday can start with: what is already written there, what was kept, then the week's own lines, except those waiting for a later day.
 export function jobs(state, sunday, v, on = sunday) {
   const mon = dayItems(state, addDays(on, 1))[0], left = leftovers(state, sunday), out = [];
   const add = (t, g, w) => { t = t.trim(); if (t && !out.some((x) => x.t === t || (w && x.w === w))) out.push({ t, g: g || '', w: w || '' }); };
@@ -80,7 +80,7 @@ export function jobs(state, sunday, v, on = sunday) {
   if (!mon.done && (!same || mon.t !== state.tactics[same.id].t)) add(mon.t, mon.g, same && v[same.id] === 'c' ? '' : mon.w);
   if (same) kept.sort((a, b) => (b.id === same.id) - (a.id === same.id));
   kept.forEach((l) => add(l.t, l.g, l.id));
-  own(state, sunday).filter((t) => !t.done).forEach((t) => add(t.t, t.g, t.id));
+  own(state, sunday).filter((t) => !t.done && !(t.day > addDays(on, 1))).forEach((t) => add(t.t, t.g, t.id));
   return out.slice(0, MAX_TACTICS);
 }
 // Dated things in the next two weeks. Weekly repeats are the normal load, so they stay out.

@@ -119,7 +119,7 @@ test('the numbers: counts add up, and a pattern needs enough days on both sides'
 test('a must-do already written for tomorrow makes room and is never lost', () => {
   const N = '2027-01-22', s = T.emptyState(), plan = (t, now) => { const k = C.planNext(s, D, { t, g: '', w: '', at: '08:00' }, now, 'p' + now); C.setCheck(s, D, { sure: 8, j: t }, now); return k; };
   T.setItem(s, N, 0, { t: 'Dentist', g: 'g1', at: '13:30', done: true }, 1);
-  assert.match(plan('Report', 2), /Dentist.*If there is room/);
+  assert.match(plan('Report', 2), /Dentist.*moved to line 2/);
   let it = T.dayItems(s, N);
   assert.deepEqual([it[0].t, it[0].done, it[1].t, it[1].g, it[1].at, it[1].done], ['Report', false, 'Dentist', 'g1', '13:30', true]);
   assert.equal(plan('Report', 3), '');

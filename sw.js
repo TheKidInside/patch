@@ -1,9 +1,9 @@
 // BUILD is made from the files in ASSETS: `node tests/stamp.mjs` before each release, or tests/assets.test.mjs fails.
 // The app opens from this copy without asking the network, so a release with an old BUILD would never reach anyone.
-const BUILD = '8b7c48bce6';
+const BUILD = 'b6dea1117a';
 const CACHE = 'habits-v28-' + BUILD;
 const ASSETS = ['./index.html', './manifest.json', './icon.svg', './thirteen.js', './thirteen-core.js', './help.js', './sync-merge.js', './thirteen.css', './check.js', './check-core.js', './check.css', './week.js', './week-core.js',
-  './ui.js', './speech.js', './store.js', './cards.js', './journal-core.js', './journal.js', './crests.js', './tags.js', './row-core.js', './row.js', './life.js', './life-core.js', './space.css', './row.css', './life.css'];
+  './ui.js', './speech.js', './store.js', './cards.js', './journal-core.js', './journal.js', './crests.js', './tags.js', './row-core.js', './row.js', './weekpage.js', './dates.js', './life.js', './life-core.js', './space.css', './row.css', './life.css'];
 // The painted crests: wanted offline too, but a slow line never holds back the update for a picture.
 const PICTURES = ['church', 'church-s', 'marriage', 'marriage-s', 'kids', 'kids-s', 'work', 'work-s', 'group', 'group-s', 'school', 'school-s', 'chores', 'chores-s',
   'drums', 'chess', 'apps', 'lifting', 'cards', 'games'].map(n => `./crests/${n}.webp`);

@@ -97,11 +97,11 @@ export async function run(h) {
 export async function late(h) {
   const { mode, $, text, view, press, type, check, saved, settle, sleep } = h, act = (a, v) => press(`[data-act="${a}"]${v === undefined ? '' : `[data-v="${v}"]`}`);
   const pick = (a, label) => { const b = [...view().querySelectorAll(`[data-act="${a}"]`)].find((x) => x.textContent === label); if (!b) throw new Error(`no ${label}`); b.click(); };
-  const nav = document.getElementById('nav-reset'), TUE = '2027-01-26', WED = '2027-01-27';
+  const nav = { click: () => window.go('reset') }, TUE = '2027-01-26', WED = '2027-01-27';
   const rt = (v) => press(`[data-act="lrrt"][data-v="${v}"]`);
   put(base()); await settle(); press('[data-act="lrtab"][data-v="day"]');
   nav.click();
-  check('Reset has its own place in the menu', nav.getAttribute('aria-current') === 'page' && !!$('.lr-reset') && !document.getElementById('nav-t13').hasAttribute('aria-current'));
+  check('Reset opens under Today in the menu', !document.getElementById('nav-reset') && !!$('.lr-reset') && document.getElementById('nav-t13').getAttribute('aria-current') === 'page');
   const wide = [...document.querySelectorAll('.nav-btn')].filter((b) => b.scrollWidth > b.clientWidth + 1);
   check('the menu words fit', !wide.length, wide.map((b) => b.textContent.trim()).join());
   if (/phone/.test(mode)) for (const w of [320, 360]) {
@@ -115,7 +115,7 @@ export async function late(h) {
   act('cknumbers'); act('ckhome'); check('and so do the numbers', !!$('.lr-reset'));
   rt('week'); act('wkopen'); act('wkhome'); check('and the weekly', !!$('.lr-reset'));
   press('[data-act="help"]'); check('it has its own guide', document.getElementById('helpTitle').textContent === 'Reset'); window.closeHelp();
-  window.go('t13'); check('13 weeks still leads home', !$('.lr-reset')); act('ckopen'); act('ckhome'); check('from home, closing leads home', !$('.lr-reset') && !!$('[data-act="ckopen"]'));
+  window.go('t13'); check('Today still leads home', !$('.lr-reset')); act('ckopen'); act('ckhome'); check('from home, closing leads home', !$('.lr-reset') && !!$('[data-act="ckopen"]'));
 
   window.__addDays(2); nav.click();
   { const a = !!$('[data-act="ckopen"]:not(:disabled)'); rt('week'); check('on Saturday the weekly waits for tomorrow', a && /The next one is tomorrow/.test(text()) && !$('[data-act="wkopen"]:not(:disabled)')); }
@@ -160,9 +160,9 @@ export async function late(h) {
 export async function shot({ mode, view, press, settle, sleep }) {
   const act = (a, v) => press(`[data-act="${a}"]${v === undefined ? '' : `[data-v="${v}"]`}`), s = base();
   s.tactics.t1.t = 'Book the venue'; put(s); await settle();
-  if (/missed/.test(mode)) { document.getElementById('nav-reset').click(); return; }
+  if (/missed/.test(mode)) { window.go('reset'); return; }
   window.__addDays(3.45); window.go('t13');
-  if (/reset/.test(mode)) { document.getElementById('nav-reset').click(); return; }
+  if (/reset/.test(mode)) { window.go('reset'); return; }
   if (/home/.test(mode)) return;
   act('wkopen'); press('[data-k="wkglad-1"]'); press('[data-id="t1"][data-v="b"]'); if (/back/.test(mode)) return;
   if (/tired/.test(mode)) { act('wktired'); press('[data-k="wkjob-0"]'); return; }

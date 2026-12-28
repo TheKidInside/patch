@@ -131,8 +131,11 @@ const hash = (s) => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++
 export const taskTag = (day, words) => `t-${day}-${hash(norm(words))}`;
 export const dutyTag = (d) => 'd-' + (d.id || norm(d.title).replace(/[^a-z0-9]+/g, '-'));
 export const habitTag = (id) => 'h-' + id;
-// A task's own crest wins, then its goal's. A tag that was emptied on purpose stays empty.
-export function taskCrests(cards, by, day, it) { const own = cards.get('tags', taskTag(day, it.t)); return own ? own.crests || [] : (it.g && by.get(it.g)?.crests) || []; }
+const goalCrests = (by, g) => (g && by.get(g)?.crests) || [];
+// A task's own crest wins, then the one its week's line wears, then its goal's. A tag that was emptied on purpose stays empty.
+export function taskCrests(cards, by, day, it, tactics = {}) { const own = cards.get('tags', taskTag(day, it.t)); return own ? own.crests || [] : tactics[it.w]?.c || goalCrests(by, it.g); }
+// A week's line wears what its line on the day wears.
+export function lineCrests(state, cards, by, id) { const t = state.tactics[id], at = T.placeOf(state, id); return at ? taskCrests(cards, by, at.key, dayItems(state, at.key)[at.i], state.tactics) : t?.c || goalCrests(by, t?.g); }
 export const dutyCrests = (cards, d) => cards.get('tags', dutyTag(d))?.crests || (d.id ? [] : ['work']);
 export const habitCrests = (cards, id) => { const own = cards.get('tags', habitTag(id)); if (own) return own.crests || []; const g = goalCards(cards).find((x) => (x.habits || []).includes(id)); return g?.crests || []; };
 export const setTag = (cards, id, crests) => cards.put('tags', id, { crests });
@@ -141,7 +144,8 @@ export const setTag = (cards, id, crests) => cards.put('tags', id, { crests });
 export function log(state, cards, { from, to, today, habits = [], status = () => null, notes = [] }) {
   const by = goalIndex(cards), out = [];
   for (const d of T.duties(state, from, to)) if (!d.cont && d.kind !== 'prep') out.push({ k: 'event', id: `e-${d.id || d.title}-${d.date}`, date: d.date, time: d.time || '', t: d.title, crests: dutyCrests(cards, d), done: d.date <= today, tag: dutyTag(d) });
-  for (const key of Object.keys(state.days)) if (key >= from && key <= to) dayItems(state, key).forEach((it, i) => { if (it.t.trim()) out.push({ k: 'task', id: `t-${key}-${i}`, date: key, time: it.at, t: it.t.trim(), g: it.g, i, crests: taskCrests(cards, by, key, it), done: it.done, tag: taskTag(key, it.t) }); });
+  for (const key of Object.keys(state.days)) if (key >= from && key <= to) dayItems(state, key).forEach((it, i) => { if (it.t.trim()) out.push({ k: 'task', id: `t-${key}-${i}`, date: key, time: it.at, t: it.t.trim(), g: it.g, i, crests: taskCrests(cards, by, key, it, state.tactics), done: it.done, tag: taskTag(key, it.t) }); });
+  for (const [id, t] of Object.entries(state.tactics)) if (t.x && !t.gone && t.x >= from && t.x <= to) out.push({ k: 'task', id: `x-${id}`, date: t.x, time: '', t: t.t.trim(), g: t.g, crests: lineCrests(state, cards, by, id), done: true });
   for (const [pair, d] of Object.entries(state.drives)) { const [gid, key] = pair.split('~'), g = state.goals[gid]; if (d.n && g?.drive && key >= from && key <= to) out.push({ k: 'task', id: `w-${pair}`, date: key, time: '', t: g.drive + (d.n > 1 ? ` (${d.n} times)` : ''), g: gid, crests: by.get(gid)?.crests || [], done: true }); }
   for (const h of habits) { const c = habitCrests(cards, h.id); if (!c.length || h.id === 'h-journal') continue; for (let key = from; key <= to && key <= today; key = addDays(key, 1)) if (/^(full|never-zero)$/.test(status(h.id, key) || '')) out.push({ k: 'habit', id: `h-${h.id}-${key}`, date: key, time: '', t: h.name, crests: c, done: true }); }
   for (const e of notes) if (e.date >= from && e.date <= to) out.push({ ...e, ...(e.k === 'session' ? { t: e.title || 'Session' } : {}), note: true, done: true });

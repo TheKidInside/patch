@@ -50,7 +50,7 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
     if (a.step === 'tired') return [job, !a.at && (late() ? 'time' : 'Monday’s time')].filter(Boolean);
     if (a.step === 'back') {
       const over = W.tooMany(state(), a.day, a.v);
-      return [!a.glad && W.gladChoices(state(), a.day).length && 'glad about', left().some((l) => !a.v[l.id]) && 'what’s left', over && `drop ${over} more (${T.MAX_TACTICS} tactics at most)`].filter(Boolean);
+      return [!a.glad && W.gladChoices(state(), a.day).length && 'glad about', left().some((l) => !a.v[l.id]) && 'what’s left', over && `drop ${over} more (${T.MAX_TACTICS} at most)`].filter(Boolean);
     }
     return [!a.miss && 'next two weeks', a.miss === 'add' && !(a.addT.trim() && goodDate(a.addD)) && 'what is missing, and its date', a.her === null && 'her week', job, !a.at && 'time'].filter(Boolean);
   }
@@ -105,7 +105,7 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
   }
   function ahead(list) {
     const info = T.weekInfo(state(), a.day), dates = W.comingUp(state(), a.day, a.on), more = dates.length - 6;
-    return page('', `${head(info ? `${info.name} week: ${info.aim} tactic${info.aim === 1 ? '' : 's'}` : 'The week ahead')}
+    return page('', `${head(info ? `${info.name} week: ${info.aim} goal step${info.aim === 1 ? '' : 's'}` : 'The week ahead')}
       <section><h2>Is anything missing from the next two weeks?</h2>
         ${dates.length ? `<ul class="t13c-dates">${dates.slice(0, 6).map((d) => `<li><b>${fmt(d.date, { weekday: 'short', day: 'numeric' })}</b><span>${esc(d.t)}${d.prep ? '. Start preparing this week' : ''}</span></li>`).join('')}</ul>${more > 0 ? `<p class="t13c-soft">And ${more} more in Plan.</p>` : ''}` : '<p>Nothing dated yet.</p>'}
         ${a.miss === 'add' ? row('add', field('addT', 'What is missing?', `type="text" maxlength="60" placeholder="What?" value="${esc(a.addT)}"`) + field('addD', 'When is it?', `type="date" min="${todayKey()}" value="${esc(a.addD)}"`)) : ''}
@@ -120,7 +120,7 @@ export function createWeek({ state, save, open, root, newId, todayKey, evening, 
     const over = (r.d || a.day) !== a.on;       // its night has passed: something to read, not to change
     return page('dark', `<p>That’s it. This week:</p><div class="t13c-mid"><h1 class="t13c-job" tabindex="-1">${esc(m.t)}</h1><p><b>${over ? `Set for ${fmt(day, { weekday: 'long' })}` : `Starts ${word()}`}${m.at ? ', ' + esc(m.at) : ''}</b></p>
         ${r.her === false && !over ? '<p>Before bed: ask your wife about her week</p>' : ''}${r.glad ? `<p class="t13c-soft">Glad about: ${esc(r.glad)}</p>` : ''}${a.kept ? `<p class="t13c-soft">${esc(a.kept)}</p>` : ''}</div>
-      ${over ? big('Close', 'wkhome') : `<section><h2>Only if there’s energy</h2>${row('two', EXTRAS.map((l, i) => opt(l, ex.includes(i), 'wkextra', `data-v="${i}"`)).join(''))}</section>
+      ${over ? big('Close', 'wkhome') : `<section><h2>Only if you want to</h2>${row('two', EXTRAS.map((l, i) => opt(l, ex.includes(i), 'wkextra', `data-v="${i}"`)).join(''))}</section>
       <p class="t13c-soft">${late() ? 'Tonight’s check still comes this evening.' : 'This is tonight’s check too. Monday’s must-do is set.'}</p>
       ${big(late() ? 'Close' : 'Good night', 'wkhome')}<div class="t13-between">${quiet('Change my answers', 'wkedit')}${quiet('What the numbers show', 'cknumbers')}</div>`}`);
   }

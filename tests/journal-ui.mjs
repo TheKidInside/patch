@@ -80,7 +80,7 @@ await Promise.all([
     const id = await t.js(() => { const b = [...document.querySelectorAll('#view-life button')].find((x) => /Homeschool/i.test(x.innerText + x.ariaLabel)); b?.click(); return !!b; }); t.ok(id, 'a crest opens'); await wait(500); await t.pic('crest'); })),
   run('plan', 1440, 900, async (t) => {
     await t.open(); await t.js(() => go('plan')); await wait(500);
-    await t.js(() => { const f = document.querySelector('form[data-form="plan"]'); f.elements.title.value = 'School play'; f.elements.date.value = '2027-02-03'; [...f.elements.cr].find((x) => x.value === 'kids').click(); f.requestSubmit(); }); await wait(1200);
+    await t.js(() => { document.querySelector('[data-act="dateadd"]').click(); const q = (s) => document.querySelector('.dt ' + s), set = (n, v) => { const e = q(`[name="${n}"]`); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }; set('title', 'School play'); set('date', '2027-02-03'); q('[data-l="more"]').click(); q('[data-l="wear"][data-v="kids"]').click(); q('[data-l="done"]').click(); }); await wait(1200);
     const g = await t.js(() => ({ tag: Object.entries(window.__db).filter(([k]) => /\/tags\//.test(k)).map(([, v]) => v.crests), duty: JSON.stringify(window.__db['users/test/thirteen/state'] || '').includes('School play') })); t.ok(g.duty && g.tag.length === 1 && g.tag[0].join() === 'kids', 'a calendar entry gets its crest where it is made');
     await t.js(() => go('life')); await wait(500); t.ok(/School play/.test(await t.js(() => document.getElementById('view-life').innerText)), 'and shows on that crest');
   }),

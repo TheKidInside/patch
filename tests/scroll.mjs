@@ -29,9 +29,9 @@ try {
   await page.setViewport({ width: 1360, height: 640 });
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await new Promise((r) => setTimeout(r, 900));
-  const scroller = (t) => (t === 'plan' ? '.t13-planmain' : '#view-t13');
-  for (const [tab, target] of [['home', '.t13-graph'], ['plan', '.pg']]) {
-    await page.evaluate((t) => { if (t === 'plan') window.go('plan'); else document.querySelector(`#view-t13 [data-act="tab"][data-tab="${t}"]`).click(); document.getElementById('view-t13').scrollTop = 0; }, tab);
+  const scroller = () => '#view-t13';
+  for (const [tab, target] of [['t13', '.l-plan'], ['plan', '.l-cal']]) {
+    await page.evaluate((t) => { window.go(t); if (t === 'plan') document.querySelector('[data-act="lrtab"][data-v="cycle"]').click(); document.getElementById('view-t13').scrollTop = 0; }, tab);
     const at = await page.evaluate((sel, box) => {
       const v = document.querySelector(box), el = v.querySelector(sel), r = el.getBoundingClientRect();
       const x = r.x + r.width / 2, y = Math.min(r.y + r.height / 2, innerHeight - 20);

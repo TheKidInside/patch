@@ -74,7 +74,7 @@
 .t13 .t13-checkcard.first { background: #0b4fd6; border-color: #0b4fd6; color: #fff; min-height: 60px; }
 .t13 .t13-checkcard.first span { color: #fff; }
 .t13 .t13-first { font-size: 16px; font-weight: 600; }
-.t13 .t13-start { align-self: stretch; font-weight: 700; }
+.t13.lr .t13-start { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0 0 0 10px; color: var(--accent); font-weight: 600; } .t13-start path { fill: var(--accent); } .t13-start[aria-label^="Started"] path { fill: none; stroke: var(--accent); stroke-width: 2; }
 .t13 .t13-checkcard b { flex: none; } .t13 .t13-checkcard span { min-width: 0; }
 .t13c > .t13-between { flex-wrap: nowrap; } .t13c > .t13-between h1 { min-width: 0; } .t13 .t13c-close { flex: none; }
 

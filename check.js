@@ -75,7 +75,7 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
       <section><h2>What are you grateful for ${late ? 'from yesterday' : 'today'}?</h2><div class="t13c-row five">${Object.entries(T.AREAS).map(([k, x]) => opt(x.name, a.ga === k, 'ckarea', `data-v="${k}"`)).join('')}</div>
         <input type="text" data-check="gr" data-k="own-gr" value="${esc(a.gr)}" placeholder="What was it? (optional)" aria-label="The thing you are grateful for" maxlength="200" autocomplete="off"></section>
       <section><h2>3 things you want to do ${late ? 'today' : 'tomorrow'}</h2>
-        ${a.list.map((x, i) => `<label class="t13c-line"><b>${i + 1}</b><input type="text" data-check="l${i}" data-k="own-l${i}" value="${esc(x.t)}" placeholder="${i ? 'If there is room' : 'The one that matters most'}" aria-label="Thing ${i + 1}" maxlength="200" autocomplete="off"></label>`).join('')}
+        ${a.list.map((x, i) => `<label class="t13c-line"><b>${i + 1}</b><input type="text" data-check="l${i}" data-k="own-l${i}" value="${esc(x.t)}" placeholder="${i ? '' : 'The one that matters most'}" aria-label="Thing ${i + 1}" maxlength="200" autocomplete="off"></label>`).join('')}
         ${list.length ? `<p class="t13c-soft" role="status">${a.full ? 'All three are filled. Tap one to take it off, or type over a line.' : 'Tap to add:'}</p><div class="t13c-row">${list.map((x, i) => opt(x.t, at(x.t, x.w) >= 0, 'ckjob', `data-g="${esc(x.g)}" data-w="${esc(x.w)}"`, 'left', i)).join('')}</div>` : ''}</section>
       <section><h2>When do you start the first one?</h2>
         <div class="t13c-row four">${TIMES.map((t) => opt(t, a.at === t, 'cktime')).join('')}<input type="time" data-check="at" data-k="own-at" value="${esc(a.at)}" aria-label="Another time"></div></section>
@@ -147,10 +147,10 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
     if (T.dateOf(day).getDay() === 0) return { say: 'On Sundays the weekly reset takes its place', can: false, due: false };
     return { say: done ? `Done. ${esc([next.at, next.t].filter(Boolean).join(' '))}` : evening() ? 'A few taps, about a minute' : 'Best in the evening. A few taps', can: true, due: evening() && !done };
   }
-  function startRow(key, it) {
+  function startRow(key, it) {        // small, at the end of the must-do's own line
     if (key !== todayKey() || it.done) return '';
     const on = run?.day === key && left() > 0, s = C.started(state(), key);
-    return `${it.f ? `<p class="t13-first">First move: ${esc(it.f)}</p>` : ''}<button type="button" class="t13-start" data-act="ckgo" data-k="ckgo">${on ? 'Back to the timer' : s ? 'Started ✓ Another two minutes' : 'Start two minutes'}</button>`;
+    return `<button type="button" class="t13-start" data-act="ckgo" data-k="ckgo" aria-label="${on ? 'Back to the timer' : s ? 'Started. Another two minutes' : 'Start two minutes'}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="${s && !on ? 'M2 7.5l3.5 3.5L12 3.5' : 'M3 1.5v11l9-5.5z'}"/></svg>${on ? 'Timer' : '2 min'}</button>`;
   }
   function tick() {
     clearInterval(ticker);
@@ -197,7 +197,7 @@ export function createCheck({ state, save, render, open, tab, root, nudge, newId
     // Pressing Start is starting. It can still be changed to No in the evening.
     ckgo: () => {
       const day = todayKey();
-      if (!must(day).t.trim()) return nudge('done-0', 'Write the must-do first, then press Start.', 'text-0');
+      if (!must(day).t.trim()) return nudge('done-0', 'Write the must-do first, then press 2 min.', 'text-0');
       if (!(run?.day === day && left() > 0)) {
         run = { end: Date.now() + TWO_MINUTES, n: 0, day };
         if (C.started(state(), day) !== true || state().checks[day]?.n === undefined) { C.setCheck(state(), day, { s: true, n: state().checks[day]?.n ?? 0 }, Date.now()); save(); }

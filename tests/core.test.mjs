@@ -191,10 +191,102 @@ test('the week table survives checking, merging and a backup round trip', () => 
   assert.equal(c.f.w, '2027-01-17');
   const s = T.merge(T.emptyState(), { levels: { a: line } });
   assert.deepEqual(T.merge(T.emptyState(), JSON.parse(JSON.stringify(s))).levels.a, line);
-  let n = 0;
-  assert.equal(T.copyLevels(s, '2027-01-17', '2027-01-24', () => 'n' + ++n, 9), 1);
-  assert.equal(T.copyLevels(s, '2027-01-17', '2027-01-24', () => 'n' + ++n, 9), 0);
-  assert.equal(T.levelItems(s, '2027-01-24', 'school', 1)[0].o, 'both');
+});
+
+test('the old week table becomes lines of the week: same on every device, once, and a removed one stays removed', () => {
+  const line = (r, l, more) => ({ w: '2027-01-17', r, l, t: r + l, u: 2, ...more });
+  const old = { levels: { a: line('school', 1, { o: 'both' }), b: line('home', 2), c: line('goals', 3), d: line('biz', 1), e: line('home', 1, { gone: true }) } };
+  const s = T.clean(old), list = T.tacticsFor(s, '2027-01-17');
+  assert.deepEqual(list.map((t) => [t.id, t.l, t.c]), [['va', 1, ['school']], ['vd', 1, undefined], ['vb', 2, ['chores']], ['vc', 3, undefined]]);
+  assert.equal(list[0].o, 'both');
+  assert.deepEqual(T.clean(s), s, 'a second time changes nothing');
+  assert.deepEqual(T.merge(s, T.clean(old)), s);
+  T.dropLine(s, 'va', '2027-01-17', 9);
+  assert.equal(T.tacticsFor(T.merge(s, old), '2027-01-17').some((t) => t.id === 'va'), false);
+});
+
+// ── the week's lines ──
+const W = '2027-01-03', MON = '2027-01-04', TUE = '2027-01-05', FRI = '2027-01-08';
+const lines = (more = {}) => { const s = state(); s.tactics = { a1: { w: W, t: 'Read aloud', g: 'a', u: 1 }, b2: { w: W, t: 'Third workout', g: 'b', l: 2, u: 1 }, ...more }; return s; };
+const on = (s, key) => T.dayItems(s, key).map((it) => it.w || it.t);
+
+test('a week line keeps its level, owner, crests and days through checking, and bad ones go', () => {
+  const good = { w: W, t: 'x', g: '', l: 3, o: 'her', c: ['kids'], d: FRI, x: TUE, u: 1 };
+  const c = T.clean({ tactics: { a: good, b: { ...good, l: 7, o: 'toString', c: ['<b>', 4], d: 'x', x: '2027-02-31' }, c: { ...good, l: 1 } } }).tactics;
+  assert.deepEqual(c.a, good);
+  assert.deepEqual(c.b, { w: W, t: 'x', g: '', c: [], u: 1 });
+  assert.equal('l' in c.c, false);
+});
+
+test('giving a line a day writes it there, moving it leaves nothing behind', () => {
+  const s = lines();
+  assert.equal(T.giveDay(s, 'a1', TUE, MON, 2), true);
+  assert.deepEqual(on(s, TUE), ['a1', '', '']);                          // the bare minimum may be the must-do
+  assert.equal(T.giveDay(s, 'b2', TUE, MON, 3), true);
+  assert.deepEqual(on(s, TUE), ['a1', 'b2', '']);
+  T.giveDay(s, 'a1', FRI, MON, 4); T.giveDay(s, 'b2', FRI, MON, 5);
+  assert.deepEqual([on(s, TUE), on(s, FRI)], [['', '', ''], ['a1', 'b2', '']]);
+  T.giveDay(s, 'b2', '', MON, 6);
+  assert.deepEqual([on(s, FRI), T.lineDay(s, 'b2')], [['a1', '', ''], '']);
+  const more = lines(); T.giveDay(more, 'b2', TUE, MON, 2);
+  assert.deepEqual(on(more, TUE), ['', 'b2', '']);                       // what is extra never takes the must-do
+});
+
+test('a full day keeps the line in the week only', () => {
+  const s = lines(); for (const i of [0, 1, 2]) T.setItem(s, TUE, i, { t: 'full' }, 1);
+  assert.equal(T.giveDay(s, 'a1', TUE, MON, 2), false);
+  assert.equal(T.lineDay(s, 'a1'), TUE);
+  assert.deepEqual(on(s, TUE), ['full', 'full', 'full']);
+});
+
+test('ticking in the week: today is today’s tick, a later day comes off its list, and both count once', () => {
+  const s = lines(); T.giveDay(s, 'a1', MON, MON, 2); T.giveDay(s, 'b2', FRI, MON, 3);
+  T.tickLine(s, 'a1', true, MON, 4); T.tickLine(s, 'b2', true, MON, 5);
+  assert.equal(T.dayItems(s, MON)[0].done, true);
+  assert.equal('x' in s.tactics.a1, false);
+  assert.deepEqual([on(s, FRI), s.tactics.b2.x, T.lineDay(s, 'b2')], [['', '', ''], MON, MON]);
+  assert.deepEqual([T.stepsOn(s, MON, 'a'), T.stepsOn(s, MON, 'b'), T.stepsFor(s, 'b', FRI)], [1, 1, 1]);
+  assert.equal(T.quietDays(s, '2027-01-06'), 1);
+  T.tickLine(s, 'b2', false, MON, 6); T.tickLine(s, 'a1', false, MON, 7);
+  assert.deepEqual([on(s, FRI), T.tacticsFor(s, W).map((t) => t.done)], [['', 'b2', ''], [false, false]]);
+  assert.equal(T.stepsOn(s, MON), 0);
+});
+
+test('a line left on a day behind you can be ticked today, once', () => {
+  const s = lines(); T.giveDay(s, 'a1', MON, MON, 2);
+  T.tickLine(s, 'a1', true, TUE, 3);
+  assert.deepEqual([T.dayItems(s, MON)[0].done, s.tactics.a1.x], [false, TUE]);
+  assert.equal(T.carryOver(s, TUE), null);
+  T.giveDay(s, 'a1', FRI, TUE, 4);
+  assert.deepEqual(on(s, FRI), ['', '', '']);                            // done: it stays where it was done
+});
+
+test('words, goals and removals in the week reach the day; the day’s own words are left alone', () => {
+  const s = lines(); T.giveDay(s, 'a1', TUE, MON, 2); T.setItem(s, TUE, 0, { f: 'Get the book', at: '08:00' }, 2);
+  for (const t of ['R', 'Re', 'Read aloud, 15 minutes']) T.renameLine(s, 'a1', t, TUE, 3);
+  assert.deepEqual([T.dayItems(s, TUE)[0].t, T.dayItems(s, TUE)[0].w, T.dayItems(s, TUE)[0].f], ['Read aloud, 15 minutes', 'a1', 'Get the book']);
+  T.setLine(s, 'a1', { g: 'b' }, 4);
+  assert.equal(T.dayItems(s, TUE)[0].g, 'b');
+  T.setItem(s, TUE, 0, { t: 'Read aloud in bed' }, 5); T.renameLine(s, 'a1', 'Read', TUE, 6);
+  assert.equal(T.dayItems(s, TUE)[0].t, 'Read aloud in bed');
+  const was = T.dropLine(s, 'a1', MON, 7);
+  assert.deepEqual([on(s, TUE), T.tacticsFor(s, W).length, was.d], [['', '', ''], 1, TUE]);
+  T.restoreRecord(s, 'tactics', 'a1', was, 8); T.pullTactic(s, 'a1', was.d, 9);
+  assert.equal(T.lineDay(s, 'a1'), TUE);
+});
+
+test('a line emptied on its day goes back to the week without a day', () => {
+  const s = lines(); T.giveDay(s, 'a1', TUE, MON, 2);
+  T.setItem(s, TUE, 0, { t: '' }, 3);
+  assert.deepEqual([T.lineDay(s, 'a1'), T.tacticsFor(s, W).length], ['', 2]);
+});
+
+test('copying a week takes the lines, not their days or ticks, and only into an empty one', () => {
+  const s = lines(); T.setLine(s, 'b2', { o: 'both', c: ['kids'] }, 2); T.giveDay(s, 'b2', TUE, MON, 3); T.tickLine(s, 'a1', true, MON, 4);
+  let n = 0; const id = () => 'n' + ++n;
+  assert.equal(T.copyWeek(s, W, '2027-01-10', id, 9), 2);
+  assert.equal(T.copyWeek(s, W, '2027-01-10', id, 9), 0);
+  assert.deepEqual(T.tacticsFor(s, '2027-01-10').map((t) => [t.t, t.l, t.o, t.c, t.day, t.done]), [['Read aloud', 1, undefined, undefined, '', false], ['Third workout', 2, 'both', ['kids'], '', false]]);
 });
 
 test('undo puts a removed record back, and the put-back wins over the removal elsewhere', () => {
@@ -229,13 +321,6 @@ test('an older window that strips new fields is repaired by the copy that still 
     assert.deepEqual(m.levels.b, rich.levels.b);
     assert.equal(m.days['2027-01-05'].items[0].at, '06:30');
   }
-});
-
-test('a week is busy with two events or deadlines, not counting weekly repeats', () => {
-  const e = (id, kind, repeat) => ({ id, orig: '2027-01-05', date: '2027-01-05', kind, repeat, title: id });
-  assert.equal(T.isBusy([e('a', 'event'), e('b', 'deadline')]), true);
-  assert.equal(T.isBusy([e('a', 'event'), e('a', 'event')]), false);
-  assert.equal(T.isBusy([e('a', 'event'), e('b', 'event', 'week'), e('c', 'commitment'), e('d', 'prep')]), false);
 });
 
 // ── the chain and the scoreboard ──
@@ -350,30 +435,12 @@ test('new records survive checking and merging, and broken ones are dropped', ()
   assert.ok(!JSON.stringify(m, (k, v) => (v === undefined ? 'UNDEF' : v)).includes('UNDEF'));
 });
 
-test('energy: cost and reason survive cleaning, and bad ones are dropped', () => {
+test('two old fields of a date are carried along, and bad ones are dropped', () => {
   const d = (x) => T.clean({ duties: { a: { title: 'A', date: '2027-01-05', u: 1, ...x } } }).duties.a;
   assert.equal(d({ cost: '30', why: ' late ' }).cost, 30);
   assert.equal(d({ cost: 30, why: ' late ' }).why, 'late');
   assert.equal(d({ cost: 400 }).cost, 100);
   for (const cost of ['', 0, -5, 'x', null, NaN]) assert.equal('cost' in d({ cost }), false);
-});
-
-test('energy: the year counts rounds, skips, spans and days over 100%', () => {
-  const s = T.emptyState();
-  s.duties = {
-    a: { title: 'Weekly', date: '2027-01-05', repeat: 'week', cost: 60, u: 1, ex: { '2027-01-12': '' } },
-    b: { title: 'Trip', date: '2026-12-30', end: '2027-01-05', kind: 'commitment', cost: 50, u: 1 },
-    c: { title: 'Plain event', date: '2027-05-01', u: 1 },
-    d: { title: 'No cost', date: '2027-01-01', repeat: 'month', u: 1 },
-  };
-  const y = T.yearLoad(s, 2027);
-  assert.deepEqual(y.list.map((x) => [x.id, x.count]), [['a', 51], ['d', 12], ['b', 1]]);
-  assert.equal(y.days['2027-01-12'], undefined);
-  assert.equal(y.days['2027-01-04'][0].cost, 50);
-  assert.equal(y.over, 1);
-  assert.equal(y.weekdays[2], Math.round((51 * 60 + 50) / 52));
-  assert.equal(T.costLevel(0), null);
-  assert.equal(T.costLevel(36).name, 'Heavy');
 });
 
 test('linear year: runs are cut by month, names never share a line, routine stays apart', () => {
@@ -425,6 +492,23 @@ test('restoring a backup puts everything back, and wins on the other devices too
   assert.equal(T.lastMark(back, 'a', '2027-01-21'), null); assert.equal(T.drivesOn(back, 'a', '2027-01-05'), 0);
   assert.equal(back.checks['2027-01-05'].ok, undefined); assert.equal(back.settings.awayFrom, '2027-02-01');
   assert.ok(T.same(back, T.merge(back, other)));
+});
+test('a line of the old table that an older window removes or rewrites follows here', () => {
+  const w = '2027-01-10', old = (more) => ({ levels: { a1: { w, r: 'home', l: 1, t: 'Fix tap', u: 10, ...more } } }), lines = (s) => T.tacticsFor(s, w).map((l) => l.t);
+  for (const [a, b] of [[old(), old({ u: 20, gone: true })], [old({ u: 20, gone: true }), old()]]) assert.deepEqual(lines(T.merge(a, b)), []);
+  assert.deepEqual(lines(T.merge(T.merge(T.emptyState(), old()), old({ t: 'Fix the tap', u: 20 }))), ['Fix the tap']);
+  const s = T.clean(old()); T.renameLine(s, 'va1', 'Newer here', w, 30); assert.deepEqual(lines(T.merge(s, old({ t: 'Older there', u: 20 }))), ['Newer here']);
+  const kept = T.clean(old()), back = T.restore(T.clean(old({ u: 20, gone: true })), kept, 100); assert.deepEqual(lines(T.merge(back, back)), ['Fix tap']);
+});
+test('a week line on more than one day', () => {
+  const w = '2027-01-10', today = '2027-01-13', FRI = '2027-01-15', MON = '2027-01-11', fresh = () => { const s = T.emptyState(); s.tactics.l = { w, t: 'Call', g: '', u: 1 }; return s; };
+  let s = fresh(); T.pullTactic(s, 'l', MON, 2); for (const i of [0, 1, 2]) T.setItem(s, FRI, i, { t: 'x' + i }, 3);
+  assert.equal(T.giveDay(s, 'l', FRI, today, 4), false); assert.equal(T.lineDay(s, 'l'), FRI);
+  for (const t of ['Cal', 'C']) T.renameLine(s, 'l', t, today, 5); assert.equal(T.dayItems(s, MON)[0].t, 'Call');
+  s = fresh(); T.setItem(s, today, 0, { t: 'Call', w: 'l' }, 2); T.setItem(s, '2027-01-14', 0, { t: 'Call', w: 'l' }, 3); T.tickLine(s, 'l', true, today, 4);
+  assert.ok(T.dayItems(s, today)[0].done && !T.dayItems(s, '2027-01-14')[0].t && T.tacticDone(s, 'l')); assert.equal(T.lineDay(s, 'l'), today);
+  s = fresh(); T.setItem(s, FRI, 0, { t: 'Call', w: 'l' }, 2); T.tickLine(s, 'l', true, today, 3); T.tickLine(s, 'l', false, today, 4);
+  assert.equal(T.lineDay(s, 'l'), FRI); assert.equal(T.dayItems(s, FRI)[0].t, 'Call');
 });
 test('vacation days ask for no steps', () => {
   const s = T.emptyState();

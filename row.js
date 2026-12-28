@@ -1,5 +1,6 @@
-// The Long Row: every level of the plan on one page, from three years down to today.
-// thirteen.js owns the 13-week record, its saving and its redraws; this file draws the tabs and changes the cards (goals, vision, decisions, wheel).
+// The Long Row: every level of the plan, from three years down to today. Two places in the menu draw it: Today (today and the resets)
+// and Plan (all goals, 3 years, the year, 13 weeks, 4 weeks, week). thirteen.js owns the 13-week record, its saving and its redraws;
+// this file draws the tabs and changes the cards (goals, vision, decisions, wheel). The Week tab itself is weekpage.js.
 import * as T from './thirteen-core.js';
 import * as R from './row-core.js';
 import { store } from './store.js';
@@ -7,9 +8,10 @@ import { chip, defs } from './crests.js';
 import { sym, KSYM, toast } from './ui.js';
 import { KINDS } from './journal-core.js';
 import { entriesOn } from './journal.js';
+import { createWeekPage } from './weekpage.js';
 import { canHear, langSwitch, setLang, listen, stop, listening, splitGoals } from './speech.js';
 
-const LEVELS = ['goals', 'three', 'year', 'cycle', 'block', 'week', 'day', 'reset'], PLAN = LEVELS.slice(1, 7);
+const PLAN = { goals: ['All goals', 'Goals'], three: ['3 years'], year: [], cycle: ['13 weeks', '13 wks'], block: ['4 weeks', '4 wks'], week: ['Week'] };
 const RESETS = {
   day: ['Day', '3 minutes', 'The doer', 'Close the day so it stops running in your head.'],
   week: ['Week', '15 minutes', 'The mechanic', 'Look at the machine, not at yourself.'],
@@ -19,11 +21,13 @@ const RESETS = {
 };
 const GREY = '#565f86', TEN = 600000;
 
-export function createRow({ state, save, render, root, isDesk, open, openSetup, todayKey, newId, esc, fmt, hint, parts, checkStatus, weekStatus }) {
-  const fresh = () => ({ view: '', at: '', only: '', lift: false, next: false, rt: '', ed: null, heard: null, mid: '', say: '', wheel: null, redo: {}, end: 0 });
+export function createRow({ state, save, render, root, page, open, todayKey, newId, esc, fmt, hint, parts, removed, dates, checkStatus, weekStatus }) {
+  const fresh = () => ({ view: 'week', at: '', day: '', more: false, only: '', lift: false, next: false, rt: '', ed: null, heard: null, mid: '', say: '', wheel: null, redo: {}, end: 0, edit: -1, bar: 'goals', words: null });
   let S = fresh(), ticker = null;
   const cards = () => store.cards, app = () => store.app, today = todayKey;
-  const home = () => (isDesk() ? 'block' : 'day'), view = () => S.view || home(), at = () => S.at || today();
+  // Plan looks at one day (S.at), Today at another (S.day): leafing through one never moves the other. Before the 13 weeks start, Plan begins at their first week.
+  const plan = () => page() === 'plan', view = () => S.view, at = () => (plan() ? S.at || (today() < start() ? start() : today()) : S.day || today());
+  const setAt = (k) => { S.at = k === today() ? '' : k; };
   const start = () => state().settings.start, dm = (k) => fmt(k, { day: 'numeric', month: 'long' }), last = () => T.keyAt(state(), T.DAYS - 1);
   const range = (a, b) => `${a.slice(0, 7) === b.slice(0, 7) ? +a.slice(8) : dm(a)} to ${dm(b)}${b.slice(0, 4) !== T.yearNow(state(), today()) ? ' ' + b.slice(0, 4) : ''}`;
   const habits = () => app().habits?.() || [], status = (id, key) => app().status?.(id, key) || null;
@@ -56,19 +60,20 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
       year: [`${Y}${yearN() >= 1 && yearN() <= 3 ? `, year ${yearN()} of 3` : ''}`, 'Four cycles of 13 weeks.'],
       cycle: [`Cycle ${R.cycleNo(start())}, ${range(start(), last())}`, before || 'Three blocks of 4 weeks, then week 13 to reset.'],
       block: [range(b.from, b.to), `${before}Block ${b.n + 1} of 3. ${b.weeks.length === 5 ? 'Three working weeks, a reset week, then the big reset.' : 'Three working weeks, one reset week.'}`],
-      week: [`${w >= 0 && w < 13 ? `Week ${w + 1}, ` : ''}${range(sunday, T.addDays(sunday, 6))}`, w < 0 || w > 12 ? 'Outside these 13 weeks.' : R.isReset(w) ? (w === 12 ? 'The big reset.' : 'Reset week. Lighter on purpose.') : `Working week ${w % 4 + 1} of 3.`],
+      week: [`${w >= 0 && w < 13 ? `Week ${w + 1}, ` : ''}${range(sunday, T.addDays(sunday, 6))}`, `${w === 12 ? 'The big reset. ' : w >= 0 && w < 12 && R.isReset(w) ? 'Reset week, lighter on purpose. ' : ''}${v === 'week' ? weekPage.status() : ''}`],
       day: [fmt(at(), { weekday: 'long', day: 'numeric', month: 'long' }), at() < t ? 'Already behind you. Nothing to catch up.' : at() > t ? 'Still to come.' : before || `Week ${w + 1} of 13.`],
       reset: ['Five resets, five different jobs', 'Missed one? Skip it. The next one covers it.'],
     }[v];
   }
   function frame(v, body) {
-    const tab = (id, label) => `<button type="button" class="l-tab" data-act="lrtab" data-v="${id}" data-k="lrtab-${id}"${v === id ? ' aria-current="page"' : ''}>${label}</button>`;
-    const [h, sub] = heading(v), step = { block: 28, week: 7 }[v];
+    const tab = (id, long, short) => `<button type="button" class="l-tab" data-act="lrtab" data-v="${id}" data-k="lrtab-${id}"${v === id ? ' aria-current="page"' : ''}${short ? ` aria-label="${long}"><span class="l-tl">${long}</span><span class="l-ts">${short}</span>` : `>${long}`}</button>`;
+    const here = v === 'day' || v === 'reset', [h, sub] = heading(v), step = { block: 28, week: 7 }[v];
     const move = step ? `<span class="l-move t13-noprint">${btn('lrmove', sym('left', 20, 2.4), { v: -step, cls: 'l-nv', more: `aria-label="${v === 'week' ? 'Week' : 'Four weeks'} before"${v === 'block' && !R.block(state(), at()).n ? ' disabled' : ''}` })}${btn('lrmove', sym('right', 20, 2.4), { v: step, cls: 'l-nv', more: `aria-label="${v === 'week' ? 'Week' : 'Four weeks'} after"${v === 'block' && R.block(state(), at()).n === 2 ? ' disabled' : ''}` })}</span>` : '';
-    const spine = PLAN.includes(v) ? `<div class="l-spine" role="img" aria-label="Three years in 39 blocks of four weeks. You are in year ${yearN()}.">${R.spine(state(), today(), from3()).map((c, i) => `<i class="${c === 'b' && Math.floor(i / 13) < yearN() - 1 ? 'y' : c}"></i>`).join('')}</div>` : '';
-    return `<div class="t13 t13-light lr lr-${v}">${defs}<header class="l-head"><div class="l-top t13-noprint"><nav class="l-tabs" aria-label="Your plan, from three years to today">${tab('goals', 'All goals')}${tab('three', '3 years')}${tab('year', T.yearNow(state(), today()))}${tab('cycle', '13 weeks')}${tab('block', '4 weeks')}${tab('week', 'Week')}${tab('day', 'Today')}${tab('reset', 'Reset')}</nav>
-      <div class="l-tools">${parts.help}${['three', 'year', 'cycle', 'block', 'week'].includes(v) ? btn('print', 'Print', { cls: 'l-ghost l-print' }) : ''}${btn('lrlift', 'I need a lift', { cls: 'l-big', more: `aria-expanded="${S.lift}"` })}</div></div>
-      <div class="l-title"><h1 tabindex="-1">${esc(h)}</h1>${move}<p class="l-mut">${esc(sub)}</p></div></header>${S.lift ? liftBox() : ''}${spine}${body}${parts.sync()}</div>`;
+    const spine = !here && v !== 'goals' && v !== 'week' ? `<div class="l-spine" role="img" aria-label="Three years in 39 blocks of four weeks. You are in year ${yearN()}.">${R.spine(state(), today(), from3()).map((c, i) => `<i class="${c === 'b' && Math.floor(i / 13) < yearN() - 1 ? 'y' : c}"></i>`).join('')}</div>` : '';
+    const tabs = here ? tab('day', 'Today') + tab('reset', 'Reset') : Object.entries(PLAN).map(([id, [long, short]]) => tab(id, long || T.yearNow(state(), today()), short)).join('');
+    const tool = here ? btn('lrlift', 'I need a lift', { cls: 'l-big', more: `aria-expanded="${S.lift}"` }) : v === 'goals' ? '' : btn('print', 'Print', { cls: 'l-ghost l-print' });
+    return `<div class="t13 t13-light lr lr-${v} ${here ? 'l-now2' : 'l-plan2'}">${defs}<header class="l-head"><div class="l-top t13-noprint"><nav class="l-tabs" aria-label="${here ? 'Today' : 'Your plan, from all goals to this week'}">${tabs}</nav>${tool}</div>
+      <div class="l-title"><div><h1 tabindex="-1">${esc(h)}</h1><p class="l-mut">${esc(sub)}</p></div>${move}${parts.help}</div></header>${here && S.lift ? liftBox() : ''}${spine}${body}${parts.sync()}</div>`;
   }
   function strip() {
     const list = store.crests().filter((c) => !c.state || c.state === 'now' || c.id === S.only);
@@ -109,7 +114,7 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
     return (key) => {
       const o = S.only, ev = (by.get(key) || []).map((d) => ({ ...d, crests: R.dutyCrests(cards(), d) })).filter((d) => !o || d.crests.includes(o)).sort((a, b) => big(a) - big(b));
       const m = R.marks(s, gs, fl, status, key, today()), own = (x) => !o || (x.floor ? R.habitCrests(cards(), x.habit) : x.card?.crests || []).includes(o);
-      return { key, ev, did: m.did.filter(own), todo: m.todo.filter(own), notes: entriesOn(key).filter((e) => !o || (e.crests || []).includes(o)), must: T.dayItems(s, key)[0], away: T.isAway(s, key) };
+      return { key, ev, did: m.did.filter(own), todo: m.todo.filter(own), notes: entriesOn(key).filter((e) => !o || (e.crests || []).includes(o)), away: T.isAway(s, key) };
     };
   }
   const marks = (d) => (d.did.length + d.todo.length ? `<span class="l-mk">${d.did.map((x) => `<span class="l-did" style="--c:${x.col}">${esc(x.name)}</span>`).join('')}${d.todo.map((x) => `<span class="l-todo" style="--c:${x.col}">${esc(x.name)}</span>`).join('')}</span>` : '');
@@ -151,51 +156,93 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
       }).join('');
       const off = S.only, bars = mo.segs.filter((x) => !off || R.dutyCrests(cards(), x).includes(off)).map((x) => {
         const run = x.b > x.a, inside = x.name === 'in', lo = Math.max(1, x.name === 'left' ? x.lo + mo.shift : x.a + mo.shift), hi = Math.min(38, x.name === 'right' ? x.hi + mo.shift + 1 : x.b + mo.shift + 1);
-        return `<span class="l-yb${inside ? '' : ' o'}${x.name === 'left' ? ' l' : ''}" style="grid-column:${lo}/${Math.max(lo + 1, hi)};grid-row:${x.lane + 2}" title="${esc(x.title)}, ${dm(x.day)}${run ? ' to ' + dm(x.end) : ''}">${esc(x.title)}</span>`;
-      }).join('') + (mo.cy ? `<span class="l-yb o" style="grid-column:${mo.cy.a + mo.shift}/span 7;grid-row:${mo.lanes + 2}">${mo.cy.t}</span>` : '');
+        return `<button type="button" class="l-yb${inside ? '' : ' o'}${x.name === 'left' ? ' l' : ''}" data-act="dateopen" data-id="${esc(x.id)}" data-occ="${x.orig}" data-k="yb-${esc(x.id)}-${x.day}-${mo.m}" style="grid-column:${lo}/${Math.max(lo + 1, hi)};grid-row:${x.lane + 2}" title="${esc(x.title)}, ${dm(x.day)}${run ? ' to ' + dm(x.end) : ''}"><span>${esc(x.title)}</span></button>`;
+      }).join('') + (mo.cy ? `<span class="l-yb o" style="grid-column:${mo.cy.a + mo.shift}/span 7;grid-row:${mo.lanes + 2}">${mo.cy.t}</span>` : '')
+        + (mo.some.length && !off ? `<span class="l-ysome" style="grid-row:${mo.lanes + 3}">No day yet: ${mo.some.map((x) => `<button type="button" data-act="dateopen" data-some="${esc(x.id)}" data-k="ys-${esc(x.id)}">${esc(x.t)}</button>`).join('')}</span>` : '');
       return `<div class="l-ym"><b>${fmt(mo.m + '-01', { month: 'short' })}</b><div class="l-yg">${days}${bars}</div></div>`;
     }).join('');
-    return split('year', `<div class="l-year" data-scroll="year" tabindex="0" aria-label="The year, day by day">${rows}</div><p class="l-key"><i style="background:#1d3fd8"></i>A day you moved something <i style="background:#fff3cf"></i>Reset week <i style="background:#dfe4f7"></i>Week 13</p>`);
+    return split('year', `<div class="l-row t13-noprint">${btn('dateadd', sym('plus', 18, 2.4) + 'Add a date', { cls: 'l-ghost l-ic', k: 'dateadd' })}</div><div class="l-year" data-scroll="year" tabindex="0" aria-label="The year, day by day">${rows}</div><p class="l-key"><i style="background:#1d3fd8"></i>A day you moved something <i style="background:#fff3cf"></i>Reset week <i style="background:#dfe4f7"></i>Week 13</p>`);
   }
   const cycle = () => strip() + split('cycle', calendar(Array.from({ length: 13 }, (_, i) => i), true) + `<div class="l-below">${parts.scoreboard()}${btn('cknumbers', 'What the numbers show', { cls: 'l-ghost t13-noprint' })}</div>`);
-  const block = () => strip() + split('block', parts.due() + calendar(R.block(state(), at()).weeks, false));
-  function weekView() {
-    const sunday = T.weekStart(at()), data = cellData(sunday, T.addDays(sunday, 6)), t = today();
-    const cols = Array.from({ length: 7 }, (_, k) => { const d = data(T.addDays(sunday, k)); return `<div class="l-pd${d.key === t ? ' now' : ''}"><span class="l-num">${+d.key.slice(8)}</span><b>${fmt(d.key, { weekday: 'short' })}</b>${d.must.t ? `<p class="l-must">${esc(d.must.t)}</p>` : ''}${events(d, 5)}${marks(d)}${notes(d)}${btn('lrday', 'Open', { v: d.key, k: 'lb-' + d.key, cls: 'l-ghost t13-noprint', more: `aria-label="Open ${fmt(d.key, { weekday: 'long', day: 'numeric', month: 'long' })}"` })}</div>`; }).join('');
-    return strip() + split('week', `<div class="l-cal wks"><div class="l-g7">${cols}</div></div>${parts.tactics(at())}`);
-  }
+  const block = () => strip() + split('block', calendar(R.block(state(), at()).weeks, false));
+  const weekPage = createWeekPage({ state, save, render, root, at, setAt, goals, wear, tint: (ids) => crestsOf(ids)[0]?.c || '', btn, esc, fmt, newId, todayKey, removed, dates, below: () => `<div class="l-col4"><h3>Vision</h3>${visionBox('week')}</div>${decisions('week')}` });
 
   // ── one day ──
-  const tickRow = (o) => `<div class="l-tick${o.on ? ' done' : ''}">${dot(o.col)}<span class="l-tn">${o.html}</span>${o.act ? btn(o.act, o.on ? 'Done ✓' : 'Done', { v: o.v, k: o.k, cls: 'l-db', more: `aria-pressed="${!!o.on}" aria-label="Done: ${esc(o.t)}"` }) : `<em>${o.on ? 'Done ✓' : o.quiet || ''}</em>`}</div>`;
+  // A circle to tap. The row's classes say what it shows: done (filled), dash (optional), empty (a plus).
+  const RING = '<svg class="l-ring" aria-hidden="true" width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="10"/><path class="tk" d="M9 14.5l3.5 3.5L19 11"/><path class="pl" d="M14 10v8M10 14h8"/></svg>';
+  const tickRow = (o) => { const cls = `l-tick${o.on ? ' done' : ''}${o.add ? ' dash vacant' : ''}`, more = `style="--c:${o.col}"`, end = o.end ? `<small>${esc(o.end)}</small>` : '';
+    return o.act ? btn(o.act, `${RING}<span class="l-tn">${o.html}</span>${end}`, { v: o.v, k: o.k, cls, more: `${more} ${o.add ? '' : `aria-pressed="${!!o.on}" `}aria-label="${o.add ? 'Add this small habit: ' : 'Done: '}${esc(o.t)}"` }) : `<div class="${cls}" ${more}>${RING}<span class="l-tn">${o.html}</span><em>${o.on ? 'Done' : o.quiet || ''}</em></div>`; };
   function why(must) {
     const g = goals().find((x) => x.id === must.g) || goals()[0]; if (!g) return '';
     const b = R.block(state(), at()), c = R.count(state(), g, b.from, b.to, today()), w = R.count(state(), g, T.weekStart(at()), T.addDays(T.weekStart(at()), 6), today()), what = g.drive || 'steps', Y = T.yearNow(state(), today());
     const rows = [['Today', must.t], ['This week', `${what}: ${w.n} of ${w.of}`], ['4 weeks', `${what}: ${c.n} of ${c.of}`], ['13 weeks', g.title], [Y, g.card?.aims?.[Y]], ['3 years', g.card?.t], ['Vision', words('three')]].filter(([, t]) => t);
     return `<div><h2>Why it matters</h2><dl class="l-why">${rows.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join('')}</dl></div>`;
   }
+  // ── writing the day: the bar under a line is folded away until that line is being written ──
+  // Opening and closing only changes classes. A redraw would take the page away from under a press.
+  const TIMES = [['07:00', '7 AM'], ['08:00', '8 AM'], ['13:00', '1 PM']];
+  const clock = (v) => { if (!v) return 'Add a time'; const [h, m] = v.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  const ringSay = (i, t) => (t.trim() ? 'Done: ' + esc(t.trim()) : i ? 'Add an optional task' : 'Write the must-do');
+  // An optional line shows once it is written in, and one empty one waits after it.
+  const folded = (texts, i) => i > 0 && !texts[i].trim() && S.edit !== i && texts.findIndex((t, k) => k > 0 && !t.trim()) !== i;
+  const lines = () => [...(root()?.querySelectorAll('.l-item[data-i]') || [])], box3 = (i) => root()?.querySelector(`.l-item[data-i="${i}"]`);
+  function fold() {
+    const els = lines(), texts = els.map((el) => el.querySelector('textarea').value);
+    els.forEach((el, i) => { const open2 = S.edit === i; el.classList.toggle('open', open2); el.dataset.bar = open2 ? S.bar : 'goals'; el.classList.toggle('vacant', !texts[i].trim()); el.classList.toggle('gone', folded(texts, i)); const b = el.querySelector('.l-rb[data-act="done"]'); if (b) b.setAttribute('aria-label', (texts[i].trim() ? 'Done: ' + texts[i].trim() : ringSay(i, ''))); });
+  }
+  function unfold(i, bar = 'goals') { S.edit = i; S.bar = bar; fold(); const on = box3(i)?.querySelector(`.b-${bar} .l-slide [aria-pressed="true"]`), slide = on?.parentElement; if (slide && on.offsetLeft + on.offsetWidth > slide.offsetLeft + slide.clientWidth + slide.scrollLeft) slide.scrollLeft = on.offsetLeft - slide.offsetLeft - 40; }
+  // A crest is kept under the words of its task, so words that change take it along while it is still the same job.
+  function keepTag() {
+    const w = S.words; if (!w) return; const now = T.dayItems(state(), w.day)[w.i].t.trim(), own = w.t && cards().get('tags', R.taskTag(w.day, w.t));
+    if (!now || now === w.t) return;
+    if (own && T.sameJob(now, w.t) && !cards().has('tags', R.taskTag(w.day, now))) R.setTag(cards(), R.taskTag(w.day, now), own.crests || []);
+    w.t = now;
+  }
+  let pressing = false, pressN = 0;
+  const lineEvents = {
+    focusin: (e) => { const el = e.target; if (el.matches('.l-wline textarea')) { weekPage.start(el); return; } if (!el.matches('.l-item textarea')) return; const i = +el.dataset.i; if (S.words?.i !== i || S.words.day !== el.dataset.day) S.words = { i, day: el.dataset.day, t: T.dayItems(state(), el.dataset.day)[i].t.trim() }; if (S.edit !== i) unfold(i); },
+    focusout: (e) => { if (e.target.matches('.l-item textarea')) keepTag(); setTimeout(() => { if (pressing) return; if (S.edit >= 0 && !box3(S.edit)?.contains(document.activeElement)) unfold(-1); weekPage.settle(); }); },
+    // The bar's buttons leave the cursor, and the phone's keyboard, where they are.
+    mousedown: (e) => { if (e.target.closest('.l-bar2, .l-wbar') && e.target.tagName !== 'INPUT') e.preventDefault(); },
+    pointerdown: () => { pressing = true; pressN++; },
+    // Folding moves the page, so it waits until the press has landed.
+    pointerup: (e) => { const away = S.edit >= 0 && !e.target.closest?.('.l-item.open'), n = pressN; setTimeout(() => { if (n !== pressN) return; pressing = false; if (away && S.edit >= 0 && !box3(S.edit)?.contains(document.activeElement)) unfold(-1); weekPage.settle(); }, 350); },
+  };
+  lineEvents.pointercancel = lineEvents.pointerup;
+  function enter(el) { if (el.dataset.row === 'wl') { weekPage.enter(el); return; } const i = +el.dataset.i, next = el.value.trim() && i < 2 && box3(i + 1)?.querySelector('textarea'); if (next) next.focus(); else el.blur(); }
   function day() {
     const key = at(), t = today(), live = key === t, s = state(), items = T.dayItems(s, key), gs = goals(), by = R.goalIndex(cards()), duty = T.duties(s, key, key);
     const driven = gs.filter((g) => g.drive), acts = driven.map((g) => { const n = T.drivesOn(s, g.id, key), w = T.weekStart(key), k = R.count(s, g, w, T.addDays(w, 6), t); return key > t || (!live && !n) ? '' : tickRow({ col: g.col, on: n > 0, act: live ? 'lrdrive' : '', v: g.id, k: 'gd-' + g.id, t: g.drive, html: `${esc(g.drive)} <small>${k.n} of ${k.of} this week</small>` }); }).join('');
-    const mine = [...new Map([...floors().map((f) => [f.habit || f.id, { id: f.habit, t: f.name || R.FLOOR[f.pillar], pillar: f.pillar, col: f.col }]), ...gs.flatMap((g) => (g.card?.habits || []).map((id) => [id, { id, t: habits().find((h) => h.id === id)?.name, col: g.col }]))]).values()].filter((h) => h.t);
-    const small = mine.map((h) => { const on = h.id && /^(full|never-zero)$/.test(status(h.id, key) || ''); return h.id ? (key > t ? '' : tickRow({ col: h.col, on, act: live ? 'lrhabit' : '', v: h.id, k: 'hb-' + h.id, t: h.t, html: esc(h.t) })) : live ? `<div class="l-tick">${dot(R.PILLARS[h.pillar])}<span class="l-tn">${h.pillar}: ${esc(h.t.toLowerCase())}</span>${btn('lrfloor', 'Add', { v: h.pillar, cls: 'l-db', more: `aria-label="Add this small habit for ${h.pillar}"` })}</div>` : ''; }).join('');
+    const mine = [...new Map([...floors().map((f) => [f.habit || f.id, { id: f.habit, t: f.name || R.FLOOR[f.pillar], pillar: f.pillar, col: f.col }]), ...gs.flatMap((g) => (g.card?.habits || []).map((id) => [id, { id, t: habits().find((h) => h.id === id)?.name, pillar: g.card.pillar, col: g.col }]))]).values()].filter((h) => h.t);
+    const small = mine.map((h) => { const on = h.id && /^(full|never-zero)$/.test(status(h.id, key) || ''); return h.id ? (key > t ? '' : tickRow({ col: h.col, on, act: live ? 'lrhabit' : '', v: h.id, k: 'hb-' + h.id, t: h.t, html: esc(h.t), end: h.pillar })) : live ? tickRow({ col: R.PILLARS[h.pillar], add: true, act: 'lrfloor', v: h.pillar, k: 'lrfloor' + h.pillar, t: h.t, html: esc(h.t), end: h.pillar }) : ''; }).join('');
     const tagBtn = (tag, title, ids) => btn('lrtag', ids.length ? wear(ids, 24) : sym('shield', 20, 1.8), { v: tag, k: 'tag-' + tag, cls: 'l-tagb', more: `data-t="${esc(title)}" data-c="${esc(ids.join())}" aria-label="${ids.length ? 'Change the crest' : 'Add a crest'}: ${esc(title)}" title="${ids.length ? crestsOf(ids).map((c) => esc(c.n)).join(', ') : 'Add a crest'}"` });
-    const opts = (cur) => `<option value="">No goal</option>${gs.map((g) => `<option value="${esc(g.id)}"${g.id === cur ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}`, counting = live && T.inCycle(s, key);
+    const counting = live && T.inCycle(s, key), texts = items.map((it) => it.t), wearable = store.crests().filter((c) => c.state !== 'want');
     const line = (it, i) => {
-      const name = i ? `If there is room ${i}` : 'Must-do', g = gs.find((x) => x.id === it.g), ids = it.t.trim() ? R.taskCrests(cards(), by, key, it) : [];
+      const name = i ? `Optional task ${i}` : 'Must-do', g = gs.find((x) => x.id === it.g), ids = it.t.trim() ? R.taskCrests(cards(), by, key, it, s.tactics) : [];
       if (key < t) return it.t ? `<div class="${i ? '' : 'l-first'}">${i ? '' : `<p class="l-big2">${esc(it.t)}</p>`}${tickRow({ col: g?.col || GREY, on: it.done, quiet: 'Not done', t: it.t, html: i ? esc(it.t) : g ? 'Moves: ' + esc(g.card?.t || g.title) : 'No goal' })}</div>` : '';
-      const tools = `${gs.length ? `<span class="l-pick">${dot(g?.col || '#c5cce6')}<select data-k="goal-${i}" data-change="goal" data-i="${i}" data-day="${key}" aria-label="Goal for ${name}">${opts(it.g)}</select></span>` : ''}${i ? '' : `<label class="l-at">At<input type="time" value="${esc(it.at)}" data-k="at-0" data-change="at" data-i="0" data-day="${key}" aria-label="What time will you do the must-do?"></label>`}${it.t.trim() ? tagBtn(R.taskTag(key, it.t), it.t.trim(), ids) : ''}${live ? `<button type="button" class="l-db" data-k="done-${i}" data-act="done" data-i="${i}" data-day="${key}" aria-pressed="${it.done}">${it.done ? 'Done ✓' : 'Done'}</button>` : ''}`;
-      const foot = `${i ? '' : parts.startRow(key, it)}${hint('done-' + i)}${counting && gs.length && it.done && !g ? '<p class="t13-warn">Not counted: pick a goal</p>' : ''}`;
-      return `<div class="l-item${i ? '' : ' must'}${it.done ? ' done' : ''}"><textarea rows="1" class="t13-text" data-k="text-${i}" data-input="text" data-i="${i}" data-day="${key}" placeholder="${i ? 'If there is room' : 'One must-do'}" aria-label="${name}" maxlength="200">${esc(it.t)}</textarea><div class="l-row">${tools}</div>${!i && g ? `<p class="l-mut l-sm">Moves: ${esc(g.card?.t || g.title)}${it.w ? '. One of this week’s tactics' : ''}</p>` : ''}${foot}</div>`;
+      const full = !!it.t.trim(), goal = g ? `<span>${esc(g.name)}</span>` : '', worn = ids.length ? wear(ids, 20) : '', who = [g?.name, ...crestsOf(ids).map((c) => c.n)].filter(Boolean).join(', ');
+      const tagged = full && who ? btn('lrbar', goal + worn, { v: i + '~goals', cls: 'l-tagged', k: 'tagged-' + i, more: `aria-label="Change goal and crests: ${esc(who)}"` }) : '';
+      const mine = [...wearable, ...crestsOf(ids).filter((c) => !wearable.some((x) => x.id === c.id))], at3 = `data-i="${i}" data-day="${key}"`, backTo = btn('lrbar', sym('left', 20, 2.4), { v: i + '~goals', cls: 'l-back', k: 'back-' + i, more: 'aria-label="Back to goals"' });
+      const bar = `<div class="l-bar2" role="group" aria-label="Goal and crests for ${name}">
+        <div class="b-goals"><div class="l-slide" data-scroll="goals-${i}">${gs.map((x) => btn('lrgoal', dot(x.col) + esc(x.name), { v: x.id, cls: 'l-chip', k: `goal-${i}-${x.id}`, more: `${at3} style="--c:${x.col}" aria-pressed="${x.id === it.g}"` })).join('') || '<span class="l-mut l-sm">No goals chosen yet</span>'}</div>${btn('lrbar', worn || sym('shield', 22, 1.8), { v: i + '~crests', cls: 'l-shield', k: 'shield-' + i, more: `aria-label="Crests${ids.length ? ': ' + esc(crestsOf(ids).map((c) => c.n).join(', ')) : ''}"` })}</div>
+        <div class="b-crests">${backTo}<div class="l-slide" data-scroll="crests-${i}">${mine.map((c) => btn('lrwear', chip(c, 24), { v: c.id, cls: 'l-pin', k: `wear-${i}-${c.id}`, more: `${at3} aria-pressed="${ids.includes(c.id)}" aria-label="${esc(c.n)}" title="${esc(c.n)}"` })).join('')}</div></div>
+        ${i ? '' : `<div class="b-time">${backTo.replace('back-0', 'back-t')}${TIMES.map(([v, t2]) => btn('lrtime', t2, { v, cls: 'l-chip', more: `${at3} aria-pressed="${it.at === v}"` })).join('')}<input type="time" value="${esc(it.at)}" data-k="at-0" data-change="at" ${at3} aria-label="What time will you do the must-do?"></div>`}</div>`;
+      const box2 = live ? `<button type="button" class="l-rb" data-k="done-${i}" data-act="done" ${at3} aria-pressed="${it.done}" aria-label="${ringSay(i, it.t)}">${RING}</button>` : `<button type="button" class="l-rb" data-k="write-${i}" data-act="lrwriteline" ${at3} aria-label="Write ${i ? 'an optional task' : 'the must-do'}">${RING}</button>`;
+      const meta = i ? '' : `<div class="l-meta">${btn('lrbar', clock(it.at), { v: '0~time', cls: `l-time${it.at ? '' : ' none'}`, k: 'tm-0' })}${tagged}<span class="g"></span>${parts.startRow(key, it)}</div>`;
+      return `<div class="l-item${i ? ' dash' : ' must'}${it.done ? ' done' : ''}${full ? '' : ' vacant'}${S.edit === i ? ' open' : ''}${folded(texts, i) ? ' gone' : ''}" data-i="${i}" data-bar="${S.edit === i ? S.bar : 'goals'}" style="--c:${g?.col || GREY}"><div class="l-ln">${box2}<div class="l-tx"><textarea rows="1" class="t13-text" data-k="text-${i}" data-input="text" ${at3} placeholder="${i ? '' : live ? 'What counts today?' : 'What counts that day?'}" aria-label="${name}" maxlength="200" enterkeyhint="${i < 2 ? 'next' : 'done'}">${esc(it.t)}</textarea>${meta}</div>${i ? tagged : ''}</div>
+        ${!i && live && it.f && !it.done ? `<p class="t13-first">First move: ${esc(it.f)}</p>` : ''}${bar}${hint('done-' + i)}${counting && gs.length && it.done && !g ? '<p class="t13-warn">Not counted: pick a goal</p>' : ''}</div>`;
     };
     const fixed = duty.filter((d) => d.kind !== 'prep'), prep = duty.filter((d) => d.kind === 'prep'), wrote = entriesOn(key), carry = live ? T.carryOver(s, t) : null;
-    const main = `${live ? parts.restart() + parts.check(true) : ''}<div class="l-col"><p class="l-mut">The one that counts</p>${carry ? `<button type="button" class="t13-carry" data-act="carry">Carry over: ${esc(carry.t)}</button>` : ''}${items.map(line).join('') || '<p>Nothing was written.</p>'}
+    const main = `${live ? parts.restart() + parts.check(true) : ''}<div class="l-col">${carry ? `<button type="button" class="t13-carry" data-act="carry">Carry over: ${esc(carry.t)}</button>` : ''}${(key < t ? items.map(line).join('') : `<div class="l-plan">${items.map(line).join('')}</div>`) || '<p>Nothing was written.</p>'}
         ${live && !gs.length ? `<p class="l-mut">Choose your goals so finished items count.</p>${btn('lrtab', 'Add your goals', { v: 'goals', cls: 'l-big', k: 'day-goals' })}` : ''}</div>
-      ${acts ? `<div class="l-col"><h3>What moves your goals</h3>${acts}</div>` : ''}${small ? `<div class="l-col"><h3>Small habits that feed the other pillars</h3>${small}</div>` : ''}
-      ${live ? parts.check(false) : ''}<div class="l-row l-days">${btn('lrmove', 'Day before', { v: -1 })}${btn('lrmove', 'Day after', { v: 1 })}${live ? '' : btn('lrtab', 'Back to today', { v: 'day', k: 'back-today' })}</div>${live ? parts.tactics(t) : ''}`;
-    const side = `<section class="l-jr"><h2>Journal</h2>${wrote.map((e) => `<button type="button" class="l-en" data-act="lrentry" data-v="${esc(e.id)}" data-k="en-${esc(e.id)}">${sym(KSYM[e.k] || 'pen', 18, 1.9)}<span><b>${esc((e.title || e.text || 'Photo').slice(0, 120))}</b><small>${KINDS[e.k]?.[0] || 'Journal'}</small></span></button>`).join('')}${key <= t ? btn('lrwrite', sym('pen', 18, 1.9) + (live ? 'Write about today' : 'Write about this day'), { v: key, cls: 'l-wr' }) : ''}</section>
-      <div><h3 class="l-under">On the calendar</h3>${fixed.length + prep.length ? [...fixed, ...prep].map((d) => `<div class="l-li"><span>${d.time ? `<b>${d.time}</b> ` : ''}${esc(d.title)}${d.of ? ` <small>for ${esc(d.of)}</small>` : ''}</span>${d.kind === 'prep' ? '' : tagBtn(R.dutyTag(d), d.title, R.dutyCrests(cards(), d))}</div>`).join('') : '<p class="l-mut l-pad">Nothing fixed.</p>'}</div>
+      ${acts ? `<div><h3>What moves your goals</h3>${acts}</div>` : ''}${small ? `<div><h3>Small habits</h3>${small}</div>` : ''}
+      ${fixed.length + prep.length ? `<div><h3 class="l-under">On the calendar</h3>${[...fixed, ...prep].map((d) => `<div class="l-li"><span>${d.time ? `<b>${d.time}</b> ` : ''}${esc(d.title)}${d.of ? ` <small>for ${esc(d.of)}</small>` : ''}</span>${d.kind === 'prep' ? '' : tagBtn(R.dutyTag(d), d.title, R.dutyCrests(cards(), d))}</div>`).join('')}</div>` : ''}
+      ${live ? parts.check(false) : `<div>${btn('lrtab', 'Back to today', { v: 'day', k: 'back-today' })}</div>`}`;
+    // Everything that is not for doing now waits here, so the page opens light.
+    const side = () => `<div class="l-row l-days">${btn('lrmove', 'Day before', { v: -1 })}${btn('lrmove', 'Day after', { v: 1 })}</div>
+      <section class="l-jr"><h2>Journal</h2>${wrote.map((e) => `<button type="button" class="l-en" data-act="lrentry" data-v="${esc(e.id)}" data-k="en-${esc(e.id)}">${sym(KSYM[e.k] || 'pen', 18, 1.9)}<span><b>${esc((e.title || e.text || 'Photo').slice(0, 120))}</b><small>${KINDS[e.k]?.[0] || 'Journal'}</small></span></button>`).join('')}${key <= t ? btn('lrwrite', sym('pen', 18, 1.9) + (live ? 'Write about today' : 'Write about this day'), { v: key, cls: 'l-wr' }) : ''}</section>
       <div class="l-col4"><h3>Vision</h3>${visionBox('day')}</div>${decisions('day')}${why(items[0])}${live ? parts.coming() + parts.parked() : ''}`;
-    return `<div class="l-split l-dayv"><section class="l-main">${main}</section><aside class="l-rail">${side}</aside></div>`;
+    return `<div class="l-dayv"><section class="l-main">${main}</section>${btn('lrmore', `More${sym('down', 18, 2.4)}`, { cls: `l-more2${S.more ? ' on' : ''}`, more: `aria-expanded="${S.more}"` })}${S.more ? `<section class="l-side2">${side()}</section>` : ''}</div>`;
   }
 
   // ── all goals ──
@@ -228,7 +275,7 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
     const g = cards().get('goals', id); if (!g) return;
     const c = g.cycles?.[target()], on = !!(c?.g && !c.r), d = on ? R.detail(state(), g, target()) : R.plainDetail(g), Y = T.yearNow(state(), today());
     S.ed = { id, on, t: g.t, s: g.s || '', pillar: g.pillar || '', area: g.area || '', crests: [...(g.crests || [])], aim: g.aims?.[Y] || '', habits: [...(g.habits || [])], title: d.title, total: String(d.total || 13), how: d.drive ? 'drive' : 'steps', drive: d.drive || '', per: String(d.per || ''), from: String(d.from ?? ''), to: String(d.to ?? ''), unit: d.unit || '', why: d.why || '', ifthen: d.ifthen || '', bad: '' };
-    S.view = 'goals';
+    S.view = 'goals'; S.at = '';
   }
   // A goal that is not on the list yet: nothing is kept until Save or Choose.
   function openNew(o = {}) {
@@ -303,7 +350,7 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
     if (how === 'Shrink') { if (was?.how === 'Shrink') return; const p = R.shrunk(state(), g, today()); S.redo[id] = { how, was: g }; R.writeGoal(state(), id, { ...g, ...p }, Date.now()); save(); toast(`${g.name} is now ${g.drive ? p.per + ' a week' : p.total + ' steps'}`, back); return; }
     if (!card) return;
     R.unchoose(state(), cards(), card.id, start(), Date.now()); save();
-    if (how === 'Swap') { S.lift = false; S.view = 'goals'; S.next = false; S.ed = null; S.say = 'Choose what takes its place.'; leave(); return 'top'; }
+    if (how === 'Swap') { show('goals'); S.say = 'Choose what takes its place.'; return 'top'; }
     toast(`${g.name} is parked in All goals`, () => { R.choose(state(), cards(), card.id, start(), Date.now()); save(); render(); });
   }
 
@@ -355,20 +402,29 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
   }
 
   // ── what the screen can do ──
-  function go(v) { stop(); Object.assign(S, { view: v, at: '', lift: false, say: '', ed: null, heard: null, mid: '' }); if (v !== 'goals') S.next = false; }
-  // Reset has its own button in the menu, so leaving it for another tab has to tell the menu.
-  function leave() { if (root().querySelector('.lr-reset') && app().go) app().go('t13'); else open('home'); }
+  // Opens a tab, and the place in the menu it belongs to.
+  function set(v, more) { stop(); weekPage.leave(); Object.assign(S, { lift: false, say: '', ed: null, heard: null, mid: '', ...(v in PLAN ? { view: v, at: '' } : { day: '' }), ...more }); if (v !== 'goals') S.next = false; }
+  function to(p) { if (app().go) app().go(p); else open(p); }
+  function show(v, more) { set(v, more); to(v === 'reset' ? 'reset' : v in PLAN ? 'plan' : 't13'); }
   const actions = {
+    ...weekPage.actions,
     lrtab: (el) => {
-      const v = el.dataset.v; if (v === 'reset') { stop(); S.rt = ''; S.lift = false; if (app().go) app().go('reset'); else open('reset'); } else { go(v); leave(); }
+      const v = el.dataset.v; if (v === 'reset') S.rt = ''; show(v);
       root().querySelector(`[data-k="lrtab-${v}"]`)?.focus({ preventScroll: true });
     },
-    lrday: (el) => { S.view = 'day'; S.at = el.dataset.v === today() ? '' : el.dataset.v; S.lift = false; return 'top'; },
-    lrweek: (el) => { S.view = 'week'; S.at = el.dataset.v; S.lift = false; return 'top'; },
-    lrmove: (el) => { const n = +el.dataset.v, k = Math.abs(n) === 28 ? T.addDays(R.block(state(), at()).from, n) : T.addDays(at(), n); S.at = k === today() ? '' : k; },
+    // A day anywhere in the plan opens its week, with that day chosen. From there it opens on its own page.
+    lrday: (el) => { show('week'); setAt(el.dataset.v); return 'top'; },
+    lrweek: (el) => { const k = el.dataset.v; show('week'); S.at = T.weekStart(today()) === k ? '' : k; return 'top'; },
+    lropen: (el) => { const k = el.dataset.v; show('day', { day: k === today() ? '' : k }); return 'top'; },
+    lrmove: (el) => {
+      const n = +el.dataset.v, k = Math.abs(n) === 28 ? T.addDays(R.block(state(), at()).from, n) : T.addDays(at(), n); weekPage.leave();
+      if (!plan()) S.day = k === today() ? '' : k; else if (Math.abs(n) === 7 && T.weekStart(k) === T.weekStart(today())) S.at = ''; else setAt(k);
+    },
+    lrmore: () => { S.more = !S.more; },
+    lrwriteline: (el) => { box3(el.dataset.i)?.querySelector('textarea').focus(); return false; },
     lronly: (el) => { const v = el.dataset.v; S.only = v === 'all' || S.only === v ? '' : v; },
     lrlift: () => { S.lift = !S.lift; if (S.lift) setTimeout(() => root().querySelector('.l-lift')?.scrollIntoView({ block: 'nearest' })); },
-    lredit: (el) => { if (!el.dataset.v) return; openEdit(el.dataset.v); leave(); return 'top'; },
+    lredit: (el) => { if (!el.dataset.v) return; openEdit(el.dataset.v); to('plan'); return 'top'; },
     lredclose: () => { S.ed = null; return 'top'; },
     lredc: (el) => { flip(S.ed.crests, el.dataset.v); }, lredh: (el) => { flip(S.ed.habits, el.dataset.v); }, lredhow: (el) => { S.ed.how = el.dataset.v; },
     lredpick: () => { const e = S.ed; if (!e.t.trim()) { e.bad = 'Write the goal first.'; return; } if (e.fresh) { put(e); e.fresh = false; } const r = R.choose(state(), cards(), e.id, target(), Date.now()); if (r !== 'ok') { e.bad = 'Three are chosen already. Take one off first: a swap, not an extra.'; return; } save(); const keep = { t: e.t, pillar: e.pillar, area: e.area, crests: e.crests, habits: e.habits, aim: e.aim }; openEdit(e.id); Object.assign(S.ed, keep); },
@@ -378,7 +434,7 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
       toast('Goal deleted', () => { cards().put('goals', id, { gone: undefined }); if (was) { R.choose(state(), cards(), id, st, Date.now()); save(); } render(); }); return 'top';
     },
     lrpick: (el) => { pick(el.dataset.v); }, lrnext: (el) => { S.next = el.dataset.v === '1'; S.say = ''; },
-    lrplan: () => { go('goals'); S.next = true; leave(); },
+    lrplan: () => { show('goals', { next: true }); return 'top'; },
     lrspeak: () => {
       if (listening()) { stop(); return; }
       S.heard ||= []; S.mid = ''; S.say = '';
@@ -392,6 +448,15 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
     lrhold: (el) => { const id = 'k' + el.dataset.v, d = cards().get('decisions', el.dataset.v), kept = cards().get('decisions', id); if (kept) cards().put('decisions', id, { gone: true }); else if (d) cards().put('decisions', id, { t: d.t, date: today(), period: R.nextStart(state(), today()), gone: undefined }); },
     lrdrive: (el) => { const id = el.dataset.v, n = T.drivesOn(state(), id, today()); T.addDrive(state(), id, today(), n ? -n : 1, Date.now()); save(); },
     lrhabit: (el) => { const id = el.dataset.v, on = /^(full|never-zero)$/.test(status(id, today()) || ''); app().setHabit?.(id, today(), on ? '' : 'full'); },
+    lrbar: (el) => { const [i, bar] = el.dataset.v.split('~'), it = box3(i); unfold(+i, bar); if (document.activeElement !== it.querySelector('textarea')) it.querySelector(`.b-${bar} button`)?.focus({ preventScroll: true }); return false; },
+    // A line that comes from the week says it there too, so both pages agree.
+    lrgoal: (el) => { const { day: d, i, v } = el.dataset, it = T.dayItems(state(), d)[i], g = it.g === v ? '' : v; keepTag(); T.setItem(state(), d, +i, { g }, Date.now()); if (it.w) T.setLine(state(), it.w, { g }, Date.now()); save(); },
+    lrwear: (el) => {
+      const { day: d, i, v } = el.dataset, it = T.dayItems(state(), d)[i]; if (!it.t.trim()) { toast('Write the task first, then give it a crest.'); return false; }
+      keepTag(); const l = [...R.taskCrests(cards(), R.goalIndex(cards()), d, it, state().tactics)]; flip(l, v); R.setTag(cards(), R.taskTag(d, it.t), l);
+      if (it.w) { T.setLine(state(), it.w, { c: l }, Date.now()); save(); }
+    },
+    lrtime: (el) => { const { day: d, v } = el.dataset; T.setItem(state(), d, 0, { at: T.dayItems(state(), d)[0].at === v ? '' : v }, Date.now()); save(); S.bar = 'goals'; if (!box3(0)?.querySelector('textarea').matches(':focus')) S.edit = -1; },
     lrfloor: (el) => { setFloor(el.dataset.v, '+'); },
     lrtag: (el) => { const key = el.dataset.v; tagger({ key, title: el.dataset.t, tags: el.dataset.c.split(',').filter(Boolean), done: (l) => R.setTag(cards(), key, l) }); return false; },
     lrgcrest: (el) => { const id = el.dataset.v, g = cards().get('goals', id); tagger({ key: 'g-' + id, title: g.t, tags: g.crests || [], done: (l) => cards().put('goals', id, { crests: l }) }); return false; },
@@ -419,6 +484,7 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
   };
   // Typing: saved as it goes, never redrawn under the fingers.
   function input(el) {
+    if (el.dataset.row === 'wl') { weekPage.input(el); return; }
     const v = el.dataset.v, clean = () => { if (/[\r\n]/.test(el.value) && el.tagName === 'TEXTAREA') el.value = el.value.replace(/[\r\n]+/g, ' '); return el.value; };
     if (el.dataset.row === 'vision') cards().put('visions', v, { t: clean() });
     if (el.dataset.row === 'rjoy') cards().put('visions', v, { joy: clean() });
@@ -437,6 +503,8 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
   }
   // Arrows walk the boxes: a day sideways, a week or a month up and down.
   function keys(e) {
+    if (e.key === 'Escape' && S.edit >= 0 && e.target.closest?.('.l-item')) { e.target.blur(); unfold(-1); return true; }
+    if (e.key === 'Escape' && e.target.closest?.('.l-wline')) { e.target.blur(); return true; }
     const el = e.target.closest?.('.l-box, .l-yd'), by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     if (!el || !by || e.altKey || e.ctrlKey || e.metaKey) return false;
     let key = T.addDays(el.dataset.v, by);
@@ -452,15 +520,15 @@ export function createRow({ state, save, render, root, isDesk, open, openSetup, 
     if (R.roll(state(), cards(), today(), Date.now())) { S.next = false; S.redo = {}; save(); return true; }
     return false;
   }
-  const VIEWS = { goals: goalsView, three, year, cycle, block, week: weekView, day };
+  const VIEWS = { goals: goalsView, three, year, cycle, block, week: weekPage.draw };
   return {
-    draw: (reset) => { if (reset) return frame('reset', resetView()); const v = view(); return frame(v, VIEWS[v]()); },
-    actions, forms, input, changed, keys, sync, view,
-    // The day the tactics form and the old day links follow.
-    day: at, setDay: (k) => { S.at = k === today() ? '' : k; },
-    show: (v) => go(v === 'today' ? 'day' : LEVELS.includes(v) ? v : ''), home: () => go(''), edit: (id) => { go('goals'); openEdit(id); }, add: (o) => { go('goals'); openNew(o); }, month: (id) => { go('block'); S.only = id || ''; }, newDay: () => { S.at = ''; }, due: () => { S.rt = ''; S.lift = false; },
+    draw: (reset) => (reset ? frame('reset', resetView()) : plan() ? frame(view(), VIEWS[view()]()) : frame('day', day())),
+    actions, forms, input, changed, keys, sync, lineEvents, enter, typed: fold,
+    timed: (v) => { const b = root().querySelector('[data-k="tm-0"]'); if (b) { b.textContent = clock(v); b.classList.toggle('none', !v); } root().querySelectorAll('[data-act="lrtime"]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === v))); },
+    // Where the menu, the other pages and a new day lead.
+    show: set, today: () => set('day', { more: false }), edit: (id) => { set('goals'); openEdit(id); }, add: (o) => { set('goals'); openNew(o); }, month: (id) => set('block', { only: id || '' }), newDay: () => { S.at = S.day = ''; }, due: () => { S.rt = ''; S.lift = false; },
     // A task that moves to another day takes its crest along.
     carry: (from, to, words2) => { const own = cards().get('tags', R.taskTag(from, words2)); if (own && !cards().has('tags', R.taskTag(to, words2))) R.setTag(cards(), R.taskTag(to, words2), own.crests || []); },
-    forget: () => { stop(); clearInterval(ticker); S = fresh(); },
+    forget: () => { stop(); clearInterval(ticker); weekPage.forget(); S = fresh(); },
   };
 }

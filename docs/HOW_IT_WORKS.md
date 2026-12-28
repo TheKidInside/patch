@@ -24,11 +24,11 @@ Think of an office with one front desk and three cabinets. The desk (`index.html
 | Cabinet | What is in it | Where it lives | Its courier |
 |---|---|---|---|
 | Habits | habit list and day logs | one record, `users/{uid}` | `sync-merge.js` |
-| 13 weeks | days, dates, tactics, checks, the chosen goals' details | one record, `users/{uid}/thirteen/state` | `thirteen.js` with `merge()` in `thirteen-core.js` |
+| 13 weeks | days, dates, the week's lines, checks, the chosen goals' details | one record, `users/{uid}/thirteen/state` | `thirteen.js` with `merge()` in `thirteen-core.js` |
 | Cards | journal entries, crests, all goals, visions, decisions, tags, ratings, photos | one record for each thing, `users/{uid}/{kind}/{id}` | `cards.js`, opened by `store.js` |
 
 **The rooms**
-- `thirteen.js` is the shell of the 13 weeks. Inside it: `row.js` (the Long Row, every tab), `check.js` (the nightly check), `week.js` (Sunday's reset) and Plan.
+- `thirteen.js` is the shell of the 13 weeks. Inside it: `row.js` (Today and every tab of Plan), `weekpage.js` (Plan's Week), `dates.js` (the sheet for a date), `check.js` (the nightly check) and `week.js` (Sunday's reset).
 - `journal.js` is the journal, `life.js` is My life. Habits, Calendar, Workout and Settings are still in `index.html`.
 - **Rules apart from screens:** every `*-core.js` file has no screens in it, so node can test it: `thirteen-core`, `row-core`, `journal-core`, `life-core`, `check-core`, `week-core`.
 - **Shared tools:** `ui.js` (dates, icons, `paint()`, the message bar), `speech.js` (dictation), `crests.js` (the crests), `tags.js` (the sheet that puts crests on things), `help.js` (the guide).
@@ -45,8 +45,8 @@ Never Zero, so one missed day costs one day and not everything.
 ### 1.4 One page, two layouts
 
 The same markup serves the phone and the desktop. Below 1024px it's a phone app with a
-floating bar of five buttons (13 weeks, Plan, Journal, Habits, More); at 1024px+ the bar becomes a left sidebar
-with all nine pages, and pages spread into columns. `--bar` is the room the floating bar needs at the end of
+floating bar of five buttons (Today, Plan, Journal, Habits, More); at 1024px+ the bar becomes a left sidebar
+with all eight pages, and pages spread into columns. `--bar` is the room the floating bar needs at the end of
 every page that scrolls: a new page without it hides its last line. Elements marked `.mob-only` / `.desk-only` show on one side only; `DESKTOP`
 (a `matchMedia`) lets the JS ask which side it's on, and a change listener redraws the
 open view when you cross the line. The header (`renderHeader`) fills the eyebrow, title
@@ -179,25 +179,27 @@ Navigate `index.html` by function:
 `index.html` only mounts it, hands it the signed-in user, and adds it to backup/restore.
 
 **What it shows:** up to three 13-week goals (`MAX_GOALS`; a fourth from before stays until you take it off). A day holds
-one must-do and two "if there is room" items; a finished item tied to a goal is one step. The phone opens on Today, the PC on
-4 weeks. The screens are in Part 7.
+one must-do and two optional items; a finished item tied to a goal is one step. Phone and PC both open
+on Today. The screens are in Part 7.
 
-**Plan (PC tab):** 13 weeks by 7 days, Sunday to Saturday, printed on one A4 page. Entries live in
-`duties`, with optional `kind`, `repeat`, `until`, `end`, `time` and `prep`. Think of a repeat as a
-stamp: only the first date and the rule are saved, and `duties()` works out the rest for the dates
-on screen. Preparation is saved as "days before", so moving an event moves its preparation too.
-An app window older than this version drops the new fields when it saves, so reload every device after deploying.
-
-**The planning worksheet (inside Plan):** think of one notebook with two facing pages, saved in the same 13-week record.
-- *Dates* are the `duties` above with three more optional fields: `area`, `on` (chosen weekdays, 0 is Sunday) and `ex` (exceptions to a repeat). `ex` maps the date the rule gave to `''` (skipped) or a new date (moved), like a sticky note on a printed timetable. `rounds()` applies it; `occurrences()` stays the plain rule.
-- *Week table* is the `levels` map, one record per line: week (`w`), row, level 1 to 3, text, owner. One record per line means two devices seldom touch the same one.
-- *Areas* always carry two letters beside the colour, so black-and-white print still reads.
+**Dates:** entries live in `duties`, with optional `kind`, `repeat`, `on` (chosen weekdays, 0 is Sunday), `until`, `end`, `time`,
+`area` and `prep`. Think of a repeat as a stamp: only the first date and the rule are saved, and `duties()` works out the rest for the
+dates on screen. Preparation is saved as "days before", so moving an event moves its preparation too.
+- *One round apart:* `ex` maps the date the rule gave to `''` (skipped) or a new date (moved), like a sticky note on a printed timetable. `rounds()` applies it.
+- *No day yet:* `someday` holds `{ m: 'YYYY-MM', t }`. Giving it a day makes a normal entry; the old line goes only once that entry is saved.
+- *One sheet for all of it:* `dates.js`. Name and day first, the rest behind More. It opens from Week, the year and the list under "Dates, vacation and duties".
 - *Undo* is a removal flag taken back: `restoreRecord()` writes the old record with a newer time, so it also wins on other devices.
-- *Older windows:* they strip unknown fields but keep the time. At equal times `merge()` keeps the copy with more fields, so the device that still has them puts them back.
-- *Trying it without deploying:* `node tests/serve.mjs`, then `http://localhost:8500`. This uses your real sign-in and live data.
+- *Older windows* drop fields they do not know, so reload every device after deploying.
+- *Left from before:* `cost` and `why` (the energy view, gone since 28 December 2026) are still carried along in the record. Nothing shows them.
+
+**The week's lines:** think of packing a car. The bare minimum goes in first, then what fits, then the nice extras.
+- A line is one record in `tactics`: `w` its Sunday, `t` words, `g` goal, `l` level (none is 1, the bare minimum; 2 we have time; 3 best case), `o` who, `c` crests, `d` the day it waits for, `x` the day it was ticked in the week itself.
+- **Giving it a day** (`giveDay`) puts it on that day's page and stores its id there as `w`. Only the bare minimum may become the must-do. When the day is full, the line keeps the day in `d` and shows in the week only.
+- **One tick, not two:** `tacticDone()` looks for a ticked day line with that id. `x` is used only when the line is on no day page.
+- **The old week table:** `foldLevels()` turns each line of the `levels` map into a week line (`v` + its old id) while the record is cleaned, so it happens once and the same on every device.
+- **Trying it without deploying:** `node tests/serve.mjs`, then `http://localhost:8500`. This uses your real sign-in and live data.
 
 **The chain and the scoreboard:** think of a gear train. The day is the only gear you turn; the rest move because of it.
-- `tactics` are the week's jobs, keyed by their Sunday (`w`). "Do today" (`pullTactic`) copies one onto an empty day line and stores its id there as `w`. `tacticDone()` looks for a ticked line with that id, so a tactic has no tick of its own that could disagree.
 - `drives` counts a goal's weekly action, keyed `goalId~day`. `marks` holds measured results, same key. One small record per goal per day means two devices rarely touch the same one.
 - `score()` turns those into a card. Only days already past are due, vacation days shrink the week's target, and a result is compared with the date it was measured.
 - `years` holds one line per year. `cycleYear()` picks the year most of the cycle falls in.
@@ -224,7 +226,12 @@ everything as new, so the backup also wins on your other devices.
 
 Think of one road seen from different heights. From a plane you see three years, from a hill 13 weeks, on foot today. It is the same road each time, so nothing is saved per view.
 
-- **Files:** `row-core.js` holds the rules (tested in `tests/row-core.test.mjs`). `row.js` draws the tabs inside the page that `thirteen.js` owns and uses its buttons for ticking, tactics and checks, so there is one way to finish a task.
+- **Two doors, one room:** Today (today and the resets) and Plan (all goals, 3 years, the year, 13 weeks, 4 weeks, week) both open `#view-t13` and share one record. `go('t13')` calls `home()`, `go('plan')` calls `openPlan()`, `go('reset')` opens the second tab of Today. Each remembers its own day: `S.day` for Today, `S.at` for Plan.
+- **Files:** `row-core.js` holds the rules (tested in `tests/row-core.test.mjs`). `row.js` draws the tabs inside the page that `thirteen.js` owns and uses its buttons for ticking and checks, so there is one way to finish a task.
+- **Today is light on purpose:** what is not for doing now waits behind More (`S.more`).
+- **Week never redraws while you write** (`weekpage.js`). The first letter turns the empty line into a record and puts a new empty one under it. `leave()` closes the line, and removes it if it was emptied. The bar only swaps its own piece of the page.
+- **Today works like a paper list:** write first, label second. All three lines are always in the page; classes decide what shows. `folded()` hides an optional line until it is written in, apart from one empty one. `unfold(i, bar)` opens the bar under line `i` (`goals`, `crests` or `time`). Opening and closing never redraws, so a press always lands; `lineEvents` holds that wiring.
+- **Crests follow the words:** a crest is saved under the words of its task (`taskTag`). `keepTag()` moves it along when the words change, as long as it is still the same job (`sameJob`).
 - **A goal has two halves.** The card, `goals/{id}`, is the goal for life: words, pillar, area, crests, habits, an aim for each year. The other half, `state.goals`, is the detail for these 13 weeks: what will be finished and what counts. `cycles['<start date>']` on the card joins them: `{ g: the 13-week goal, d: planned details, r: how it ended, n, of }`.
 - **Goals from before:** `adopt()` gives each one a card by itself. It runs only when both cabinets have heard from the cloud, or two devices would each make one.
 - **Choosing** fills one of three places. `choose()` refuses a fourth: a swap, not an extra. Taking one off keeps its details.
@@ -265,7 +272,7 @@ Think of index cards in a drawer. Each card has a number and the time it was las
 - `node --test tests/*.test.mjs`: the rules, both couriers, the device store and the offline list. A few seconds.
 - `node tests/sync-fuzz.mjs` and `node tests/cards-fuzz.mjs`: thousands of random stories with lost answers and closed apps. Nothing may be lost or counted twice.
 - `node tests/rules.mjs`: `firestore.rules` in Google's own emulator on this computer. Needs Java.
-- `node tests/ui.mjs`: the real page in Edge, used like a person would, with a stand-in for Firebase (`tests/stub.js`). `node tests/ui.mjs patch` runs only the runs with that in their name; `shots` saves pictures in `tests/.out`.
+- `node tests/ui.mjs`: the real page in Edge, used like a person would, with a stand-in for Firebase (`tests/stub.js`). `node tests/ui.mjs plan` runs only the runs with that in their name; `shots` saves pictures in `tests/.out`.
 - `node tests/sweep.mjs`: opens every screen at ten sizes, with normal and very long words, and measures what is cut off, too small to tap, or hidden behind the bar. One size and one page: `size=390x844 screen=journal data=normal`.
 
 ## Signing in, and why the button waits
@@ -280,27 +287,12 @@ Nothing is written until the cloud record has been read, because reading it is t
 
 `help.js` holds the text behind every ? button. Change a control, change its line there.
 
-## The linear year
+## The year
 
-Think of a ruler for each month, laid one under the other: day 1 is always at the left, day 31 at the right. Plan > Year draws it (look: Nick Milo's Linear Calendar).
+Think of a ruler for each month, laid one under the other, each slid along so that Sundays stand under Sundays. Plan, 2027 draws it.
 
-- **Worked out:** `linearYear(state, year, off)` in `thirteen-core.js` cuts anything that runs past the end of a month, decides where each name fits (in the line, right of it, or left of it near the edge) and gives it a line of its own, so names never overlap.
-- **By day name:** each month slides right by the weekday of its 1st (`shift`), across 37 columns instead of 31, so weekends line up. This is the default; the choice is kept on the device.
-- **Small marks:** weekly repeats sit as small marks under their days and are named once in the Every week row. Preparation and the month-end reports are left out until asked for. Both switches are kept on the device, not in the record.
-- **Saved:** one new map, `someday`: `{ m: 'YYYY-MM', t, area }`. Giving one a date makes a normal entry and removes the Sometime line only once that entry is saved.
-- **The form:** the same Plan form, floating over the page (`panelOpen`), so the year keeps the full width.
-
-## The Energy view and energy cost
-
-Think of each weekday as a tall glass, and each commitment as something poured into it every week. Plan > Energy draws seven columns (weekdays) by 53 rows (weeks). A band is as wide as the share of one day's energy it takes, so a weekly commitment fills its column from January to December and the white space is what is left.
-
-- **Saved:** two optional fields on a duty, `cost` (1 to 100) and `why`. `clean()` drops a cost that is not a number above zero.
-- **Worked out:** `yearLoad(state, year)` in `thirteen-core.js` reuses `rounds()`, so skipped and moved rounds are right without extra code. Weekday figures are averages over the whole year.
-- **No cost yet:** drawn as a thin striped band and left out of every percentage, never guessed.
-
-## Plan has its own page
-
-Think of two doors into one room. The 13 weeks and Plan buttons both open `#view-t13`; `go('plan')` calls `Thirteen.openPlan()` and `go('t13')` calls `home()`. They share one record, so nothing is saved twice. On the PC the grid and the form scroll separately, and `render()` puts both scroll positions back after a redraw.
+- **Worked out:** `linearYear()` in `thirteen-core.js` cuts anything that runs past the end of a month, decides where each name fits and gives it a line of its own, so names never overlap.
+- **On the phone** the year is wider than the screen. It starts at today, and the names stay in sight while you move it sideways (`position: sticky` in `row.css`).
 
 ## Who may read what
 
@@ -325,10 +317,10 @@ A dashboard, not a passenger: a few taps every night, and a question only when a
 The nightly check is the daily glance at the dashboard; this is the weekly stop at the petrol station. On Sundays (until 4 am on Monday) it takes the nightly check's place.
 
 - **Files:** `week-core.js` holds the rules (tested in `tests/week-core.test.mjs`), `week.js` draws the screens. It borrows its buttons and pages from `parts()` in `check.js`.
-- **Data:** `resets['<that Sunday>'] = { glad, v, her, ex, q, u }`. `v` says per unfinished tactic: `a` keep, `b` only the first step, `c` drop. `q` marks the two-tap version.
-- **What it changes:** a kept tactic moves to this week, a dropped one is flagged as gone, a missing date becomes a duty, and Monday's must-do goes through `planNext()`. It all happens on Done, so closing half way changes nothing.
-- **Changing answers:** decided tactics stay in the list through `v`, so Drop can go back to Keep.
+- **Data:** `resets['<that Sunday>'] = { glad, v, her, ex, q, u }`. `v` says for each line left of last week's bare minimum: `a` keep, `b` only the first step, `c` drop. `q` marks the two-tap version.
+- **What it changes:** a kept line moves to this week, a dropped one is flagged as gone, a missing date becomes a duty, and Monday's must-do goes through `planNext()`. It all happens on Done, so closing half way changes nothing.
+- **Changing answers:** decided lines stay in the list through `v`, so Drop can go back to Keep.
 - **Nothing gets stranded:** leftovers go back to the last full reset, four weeks at most. The two-tap version moves only the job you picked.
-- **The Reset page:** `go('reset')` opens the Reset tab of the Long Row through `Thirteen.openReset()`. `status()` in `check.js` and `week.js` says what each row can do. `openScreen()` remembers where a check was opened from, so Close leads back there.
+- **The Reset page:** `go('reset')` opens the Reset tab of Today through `Thirteen.openReset()`. `status()` in `check.js` and `week.js` says what each row can do. `openScreen()` remembers where a check was opened from, so Close leads back there.
 - **Done late:** Monday to Friday, `d` holds the day it was done. The must-do goes to the next day, and the nightly check still comes.
 - **How sure** (0 to 10) was asked in both checks until 27 December 2026. Old `sure` and `fix` values are kept but no longer shown.

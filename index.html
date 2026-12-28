@@ -23,7 +23,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="manifest" href="manifest.json">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
@@ -1040,10 +1040,10 @@
     </div>
     <div class="nav-links">
       <button type="button" class="nav-btn active" id="nav-t13" aria-current="page" onclick="go('t13', true)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h12"/><circle cx="4" cy="6" r="1.6"/><circle cx="20" cy="20" r="1.6"/></svg>
-        13 weeks
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 8v4l3 2"/></svg>
+        Today
       </button>
-      <button type="button" class="nav-btn" id="nav-plan" onclick="go('plan')">
+      <button type="button" class="nav-btn" id="nav-plan" onclick="go('plan', true)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 14.5h16M9.5 3.5v17M15 3.5v17"/></svg>
         Plan
       </button>
@@ -1054,10 +1054,6 @@
       <button type="button" class="nav-btn" id="nav-journal" onclick="go('journal')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10.5"/></svg>
         Journal
-      </button>
-      <button type="button" class="nav-btn desk-nav" id="nav-reset" onclick="go('reset')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 8.8"/><path d="M4.5 4.3v4.5H9"/></svg>
-        Reset
       </button>
       <button type="button" class="nav-btn" id="nav-today" onclick="go('today')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
@@ -1399,9 +1395,9 @@
     thirteen: () => t13(() => Thirteen.exportData()) || {},
     dayLog: (day) => t13(() => lifeLog(Thirteen.exportData(), store.cards, { from: day, to: day, today: todayKey(), habits, status: store.app.status, notes: sessions(store.cards, (id) => store.crest(id)?.n || '') })) || [],
     toCrest: (id) => { go('life'); t13(() => Life.openCrest(id)); },
-    editGoal: (id) => { go('t13'); t13(() => Thirteen.editGoal(id)); },
-    addGoal: (o) => { go('t13'); t13(() => Thirteen.addGoal(o)); },
-    toMonth: (id) => { go('t13'); t13(() => Thirteen.openMonth(id)); },
+    editGoal: (id) => { go('plan'); t13(() => Thirteen.editGoal(id)); },
+    addGoal: (o) => { go('plan'); t13(() => Thirteen.addGoal(o)); },
+    toMonth: (id) => { go('plan'); t13(() => Thirteen.openMonth(id)); },
     tickTask: (day, i, done) => t13(() => Thirteen.tickTask(day, i, done)),
     entry: (id) => { go('journal'); t13(() => Journal.openEntry(id)); },
     newEntry: (o) => { go('journal'); t13(() => Journal.compose({ ...o, fresh: true })); },
@@ -1540,7 +1536,7 @@
   function daysText(n) { return n > 0 ? `${n} of the last 30 days` : 'Not yet in the last 30 days'; }
 
   // ── NAVIGATION ──────────────────────────────────────────────────────────────
-  const VIEW_TITLES = { t13: '13 weeks', today: 'Habits', history: 'Calendar', journal: 'Journal', life: 'My life', workout: 'Workout', settings: 'Settings' };
+  const VIEW_TITLES = { t13: 'Today', today: 'Habits', history: 'Calendar', journal: 'Journal', life: 'My life', workout: 'Workout', settings: 'Settings' };
 
   function renderHeader(v) {
     const both = (m, d) => `<span class="mob-only">${m}</span><span class="desk-only">${d}</span>`;
@@ -1570,7 +1566,7 @@
   }
 
   // Phone: five buttons. These pages are behind the fifth.
-  const MORE = ['life', 'reset', 'history', 'workout', 'settings'];
+  const MORE = ['life', 'history', 'workout', 'settings'];
   function openMore() {
     document.getElementById('moreList').innerHTML = MORE.map((v) => { const b = document.getElementById('nav-' + v); return `<button type="button" class="more-row${b.classList.contains('active') ? ' active' : ''}" onclick="closeMore();go('${v}')">${b.innerHTML}</button>`; }).join('');
     showModal('moreModal');
@@ -1582,16 +1578,16 @@
     const again = !!tapped && document.getElementById('nav-' + v)?.classList.contains('active');   // the button of the page you are on: back to its first screen
     document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.nav-btn').forEach(el => { el.classList.remove('active'); el.removeAttribute('aria-current'); });
-    // Plan and Reset have their own buttons but are drawn by the 13-week view.
+    // Plan has its own button and Reset is a tab of Today, but both are drawn by the 13-week view.
     document.getElementById('view-' + (v === 'plan' || v === 'reset' ? 't13' : v)).classList.add('active');
-    const navBtn = document.getElementById('nav-' + v), more = document.getElementById('nav-more');
+    const navBtn = document.getElementById('nav-' + (v === 'reset' ? 't13' : v)), more = document.getElementById('nav-more');
     document.body.dataset.view = v;
     more.classList.toggle('active', MORE.includes(v));
     if (v === 'today' || v === 'history') { calYear = today.getFullYear(); calMonth = today.getMonth(); calSelDay = null; }
     navBtn.classList.add('active');
     navBtn.setAttribute('aria-current', 'page');
     if (v !== 'journal') t13(() => Journal.hush?.());
-    if (v === 'plan') { t13(() => Thirteen.openPlan()); return; }
+    if (v === 'plan') { t13(() => Thirteen.openPlan(again)); return; }
     if (v === 'reset') { t13(() => Thirteen.openReset()); return; }
     renderHeader(v);
     if (v === 't13') t13(() => Thirteen.home(again));

@@ -23,7 +23,7 @@ export async function run(h) {
   check('drifts are counted, not scolded', /Drifted 2 times. You came back./.test(text()) && saved().checks[D].n === 2);
   put(saved()); await sleep(50);
   check('a sync does not stop the timer', !!$('[data-clock]'));
-  act('ckhome'); check('the timer can be left and found again', /Back to the timer/.test(text()));
+  act('ckhome'); check('the timer can be left and found again', $('.t13-start').getAttribute('aria-label') === 'Back to the timer');
   act('ckgo'); check('the same timer, not a new one', /Drifted 2 times/.test(text()));
   window.__addDays(3 / 1440); await sleep(1200);
   check('when the time is up it says so', /You started. Keep going, or stop here/.test(text()));
@@ -125,10 +125,10 @@ export async function run(h) {
   check('at half past midnight the check is still last night’s', !!$('.t13-checkcard') && !$('.t13-checkcard.first') && /Done. 20:30 Call the bank/.test(text()), text().slice(0, 300));
   act('ckopen'); check('and what it planned is now today', /That’s it. Today:/.test(text()));
   window.__addDays(7 / 24); await sleep(50); window.go('t13');
-  check('in the morning the first move is on the day card', /First move: Open it, nothing else/.test(text()) && /Start two minutes/.test(text()));
+  check('in the morning the first move is on the day card', /First move: Open it, nothing else/.test(text()) && $('.t13-start').getAttribute('aria-label') === 'Start two minutes');
 
   act('ckgo'); act('ckhome'); window.__addDays(3 / 1440); await sleep(1300);
-  check('home stops saying Back to the timer when time is up', /Started ✓/.test(text()) && !/Back to the timer/.test(text()));
+  check('home stops saying Back to the timer when time is up', /^Started/.test($('.t13-start').getAttribute('aria-label')));
   if (!phone) { press('[data-act="lrtab"][data-v="reset"]'); check('Reset has a way in', !!$('[data-act="ckopen"]')); press('[data-act="lrtab"][data-v="day"]'); }
 
   // nothing planned

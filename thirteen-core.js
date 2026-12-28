@@ -1,11 +1,13 @@
 // Thirteen: pure logic for the 13-week views. No DOM, no Firebase, so node can test it.
 //
 // State: { v, goals:{id:goal}, days:{'YYYY-MM-DD':{items:[{t,g,done, w,at,f}],u}}, parked:{id:{t,u,gone}},
-//          years:{'YYYY':{t,u}}, tactics:{id:{w:sunday,t,g,u,gone}}, drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u,gone}},
-//          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,cost:1-100,why,prep:[{t,n}],ex:{original:''|movedTo}}},
+//          years:{'YYYY':{t,u}},
+//          tactics:{id:{w:sunday,t,g,u,gone, l:2|3,o:owner,c:[crests],d:day given,x:day ticked on its own}} (the week's lines, bare minimum when there is no l),
+//          drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u,gone}},
+//          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,prep:[{t,n}],ex:{original:''|movedTo}}},
 //          checks:{'YYYY-MM-DD':{s,n,ok,fix,j,ga,gr,u}} (the nightly check, see check-core.js),
 //          resets:{sunday:{glad,v,her,ex,q,d,u}} (Sunday's reset, see week-core.js),
-//          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}},
+//          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}} (the old week table: only read, by foldLevels),
 //          someday:{id:{m:'YYYY-MM',t,area,u,gone}} (a month but no date yet), settings:{start,awayFrom,awayTo,u} }
 // Every record carries `u` (when it last changed). Two copies merge record by record, newest wins,
 // so a tab that has been open for a week cannot wipe what another device saved since.
@@ -64,7 +66,7 @@ export function sameJob(a, b) {
 }
 export function setItem(state, key, i, patch, now) {
   const items = dayItems(state, key);
-  const before = items[i].t;
+  const before = items[i].t, from = items[i].w;
   items[i] = { ...items[i], ...patch, u: now };
   // A first move belongs to its job.
   if (patch.t !== undefined && patch.f === undefined && !sameJob(items[i].t, before)) items[i].f = '';
@@ -72,6 +74,8 @@ export function setItem(state, key, i, patch, now) {
   const tactic = state.tactics[items[i].w];
   if (tactic && patch.t !== undefined && !sameJob(items[i].t, tactic.t)) items[i].w = '';
   state.days[key] = { items, u: now };
+  // A line emptied or rewritten on its day goes back to the week without a day.
+  if (from && !items[i].w && patch.t !== undefined && state.tactics[from]?.d === key) { const { d, ...rest } = state.tactics[from]; state.tactics[from] = { ...rest, u: Math.max(now, (rest.u || 0) + 1) }; }
 }
 
 // ── counting: a finished item tied to a live goal is one step ──
@@ -79,8 +83,9 @@ export const inCycle = (state, key) => { const i = dayIndex(state, key); return 
 // Days outside the cycle never count, so no view can show a step the total leaves out.
 export function stepsOn(state, key, goalId) {
   if (!inCycle(state, key)) return 0;
-  const items = state.days[key]?.items || [];
-  return items.filter((it) => it.done && it.g && (goalId ? it.g === goalId : state.goals[it.g] && !state.goals[it.g].gone)).length;
+  const counts = (g) => g && (goalId ? g === goalId : state.goals[g] && !state.goals[g].gone);
+  // A week's line that was ticked without ever being on a day counts on the day of the tick.
+  return (state.days[key]?.items || []).filter((it) => it.done && counts(it.g)).length + Object.values(state.tactics).filter((t) => t.x === key && !t.gone && counts(t.g)).length;
 }
 export function stepsFor(state, goalId, todayKey) {
   let n = 0;
@@ -112,7 +117,7 @@ export function quietDays(state, todayKey) {
   let quiet = 0;
   for (let k = i - 1; k >= 0; k--) {
     const key = keyAt(state, k);
-    if ((state.days[key]?.items || []).some((it) => it.done)) break;
+    if ((state.days[key]?.items || []).some((it) => it.done) || Object.values(state.tactics).some((t) => t.x === key && !t.gone)) break;
     if (!isAway(state, key)) quiet++;
   }
   return quiet;
@@ -122,14 +127,14 @@ export function carryOver(state, todayKey) {
   if (dayItems(state, todayKey)[0].t) return null;
   for (let back = 1; back <= 7; back++) {
     const it = dayItems(state, addDays(todayKey, -back))[0];
-    if (it.t) return it.done ? null : it;
+    if (it.t) return it.done || (it.w && tacticDone(state, it.w)) ? null : it;
   }
   return null;
 }
 
 // ── the chain: year, 13 weeks, week, day ──
-// A year's aim is served by the goals, a goal by the week's tactics, a tactic by one line on a day.
-// Only the day is ever ticked. Everything above it is worked out, so no two levels can disagree.
+// A year's aim is served by the goals, a goal by the week's lines, a week's line by one line on a day.
+// A line that is on a day is ticked there, wherever you press. Only a line without a day keeps its own tick (x).
 export const WEEK_TYPES = [{ name: 'Start', aim: 1 }, { name: 'Build', aim: 3 }, { name: 'Push', aim: 5 }, { name: 'Reset', aim: 1 }];
 export const MAX_TACTICS = 5;
 export function weekInfo(state, key) {
@@ -142,20 +147,97 @@ export function weekInfo(state, key) {
 export const cycleYear = (state) => keyAt(state, 45).slice(0, 4);
 // The same while a cycle runs. Once it is over and nothing new was chosen, the year goes on by itself.
 export const yearNow = (state, today) => (dayIndex(state, today) < DAYS ? cycleYear(state) : today.slice(0, 4));
-export const tacticDone = (state, id) => Object.values(state.days).some((d) => d.items.some((it) => it.w === id && it.done));
-export function tacticsFor(state, sunday) {
-  return Object.entries(state.tactics).filter(([, t]) => !t.gone && t.w === sunday).sort((a, b) => (a[0] < b[0] ? -1 : 1))
-    .map(([id, t]) => ({ id, ...t, done: tacticDone(state, id) }));
+export const LEVELS = ['Bare minimum', 'We have time', 'Best case'];
+export const OWNERS = { '': 'Nobody', me: 'Me', her: 'Her', both: 'Both' };
+export const levelOf = (t) => t.l || 1;
+// Where a line stands inside its own week: { key, i }, the latest day when it was carried over.
+export function placeOf(state, id) {
+  const t = state.tactics[id];
+  if (t) for (const key of weekDays(t.w).reverse()) { const i = (state.days[key]?.items || []).findIndex((it) => it.w === id); if (i >= 0) return { key, i }; }
+  return null;
 }
-// Puts a tactic on the first empty line of a day. False when the day is full.
+// The day the week shows for it. A day that was full still counts as the day it was given.
+export function lineDay(state, id) {
+  const t = state.tactics[id]; if (!t) return '';
+  const at = placeOf(state, id), d = t.d && weekStart(t.d) === t.w ? t.d : '';
+  // An unfinished copy on an earlier day gives way to the day chosen since.
+  return t.x || (at && (dayItems(state, at.key)[at.i].done || at.key >= d) ? at.key : d);
+}
+export const tacticDone = (state, id) => !!state.tactics[id]?.x || Object.values(state.days).some((d) => d.items.some((it) => it.w === id && it.done));
+export function tacticsFor(state, sunday) {
+  return Object.entries(state.tactics).filter(([, t]) => !t.gone && t.w === sunday).sort((a, b) => levelOf(a[1]) - levelOf(b[1]) || (a[0] < b[0] ? -1 : 1))
+    .map(([id, t]) => ({ id, ...t, l: levelOf(t), day: lineDay(state, id), done: tacticDone(state, id) }));
+}
+const touch = (state, id, patch, now) => {
+  const next = { ...state.tactics[id], ...patch, u: Math.max(now, (state.tactics[id].u || 0) + 1) };
+  for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === '' && k !== 'g' && k !== 't') delete next[k];
+  state.tactics[id] = next;
+};
+// Puts a week's line on the first empty line of a day. Only the bare minimum may become the must-do. False when there is no room.
 export function pullTactic(state, id, key, now) {
-  const items = dayItems(state, key), tactic = state.tactics[id];
-  if (!tactic || tactic.gone) return false;
+  const items = dayItems(state, key), t = state.tactics[id];
+  if (!t || t.gone) return false;
   if (items.some((it) => it.w === id)) return true;
-  const i = items.findIndex((it) => !it.t.trim());
+  const i = items.findIndex((it, n) => !it.t.trim() && (n || levelOf(t) === 1));
   if (i < 0) return false;
-  setItem(state, key, i, { t: tactic.t, g: tactic.g, w: id, done: false }, now);
+  setItem(state, key, i, { t: t.t, g: t.g, w: id, done: false }, now);
   return true;
+}
+// Takes an unfinished line off the days from `from` on. Days already behind you stay as they were.
+function lift(state, id, from, now) {
+  const t = state.tactics[id];
+  for (const key of weekDays(t.w)) if (key >= from) dayItems(state, key).forEach((it, i) => { if (it.w === id && !it.done) setItem(state, key, i, { t: '', g: '', at: '' }, now); });
+}
+// Gives a line a day, or none (''). False when that day is full: the line keeps the day, but only the week shows it.
+export function giveDay(state, id, key, today, now) {
+  if (!state.tactics[id] || tacticDone(state, id)) return true;
+  lift(state, id, today, now);
+  touch(state, id, { d: key }, now);
+  return !key || pullTactic(state, id, key, now);
+}
+// Ticked in the week. On today's list it is today's tick; anywhere else it was done today, and leaves the day it was waiting on.
+export function tickLine(state, id, on, today, now) {
+  const t = state.tactics[id], at = placeOf(state, id), i = dayItems(state, today).findIndex((it) => it.w === id);
+  if (!t || on === tacticDone(state, id)) return;
+  if (on) {
+    // On today's list too: tick it there, and take the copy that waited on a later day away.
+    if (i >= 0) { setItem(state, today, i, { done: true }, now); lift(state, id, addDays(today, 1), now); return; }
+    lift(state, id, today, now); touch(state, id, { x: today, d: at?.key > today ? at.key : t.d }, now); return;
+  }
+  for (const [key, day] of Object.entries(state.days)) day.items.forEach((it, i) => { if (it.w === id && it.done) setItem(state, key, i, { done: false }, now); });
+  if (t.x) { touch(state, id, { x: '' }, now); if (t.d >= today) pullTactic(state, id, t.d, now); }
+}
+// New words in the week follow to today and the days ahead, unless the day already has its own.
+export function renameLine(state, id, text, today, now) {
+  const t = state.tactics[id], old = t.t;
+  touch(state, id, { t: text }, now);
+  for (const key of weekDays(t.w)) if (key >= today) dayItems(state, key).forEach((it, i) => { if (it.w === id && !it.done && it.t === old) setItem(state, key, i, { t: text, f: it.f }, now); });
+}
+// A new goal follows to the day too, so a step is counted for the goal the week shows.
+export function setLine(state, id, patch, now) {
+  const t = state.tactics[id]; if (!t || t.gone) return;
+  touch(state, id, patch, now);
+  if (patch.g !== undefined) for (const key of weekDays(t.w)) dayItems(state, key).forEach((it, i) => { if (it.w === id && it.g !== patch.g) setItem(state, key, i, { g: patch.g }, now); });
+}
+// Gone from the week and from the days ahead. Returns the line as it was, for undo.
+export function dropLine(state, id, today, now) {
+  const was = state.tactics[id]; if (!was || was.gone) return null;
+  const day = lineDay(state, id), prev = { ...was, ...(day && !was.x ? { d: day } : {}) };
+  lift(state, id, today, now);
+  removeRecord(state, 'tactics', id, now);
+  return prev;
+}
+// Undo of that: the newest copy again, back on its day when that is still to come.
+export function bringBack(state, id, prev, today, now) {
+  restoreRecord(state, 'tactics', id, prev, now);
+  if (!prev.x && prev.d >= today) pullTactic(state, id, prev.d, now);
+}
+// Fills an empty week from another one, open and without days. A week that already has something is left alone.
+export function copyWeek(state, from, to, newId, now) {
+  if (tacticsFor(state, to).length) return 0;
+  const list = tacticsFor(state, from);
+  for (const t of list) state.tactics[newId()] = { w: to, t: t.t, g: t.g, ...(t.l > 1 ? { l: t.l } : {}), ...(t.o ? { o: t.o } : {}), ...(t.c ? { c: [...t.c] } : {}), u: now };
+  return list.length;
 }
 
 // ── scoreboard: the driver is what you do each week, the result is what it should move ──
@@ -294,25 +376,6 @@ export function removeRecord(state, map, id, now) {
 export function restoreRecord(state, map, id, prev, now) {
   state[map][id] = { ...prev, u: Math.max(now, (state[map][id]?.u || 0) + 1) };
 }
-// Two or more events or deadlines in one week. Weekly repeats are the normal load, so they do not count.
-export const isBusy = (entries) => new Set(entries.filter((e) => (e.kind === 'event' || e.kind === 'deadline') && !WEEKLY.includes(e.repeat))
-  .map((e) => (e.id ? e.id + e.orig : e.title + e.date))).size >= 2;
-
-// ── the week table: what each part of home life gets at three levels ──
-export const LEVEL_ROWS = { school: 'Homeschool', home: 'Home (chores and responsibilities)', goals: 'Goals', biz: 'Business ideas' };
-export const LEVELS = ['Bare minimum', 'We have time', 'Best case'];
-export const OWNERS = { '': 'No owner', me: 'Me', her: 'Her', both: 'Both' };
-export const levelItems = (state, sunday, row, level) => Object.entries(state.levels)
-  .filter(([, x]) => !x.gone && x.w === sunday && (!row || x.r === row) && (!level || x.l === level))
-  .sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, x]) => ({ id, ...x }));
-// Fills an empty week from another one. A week that already has something is left alone.
-export function copyLevels(state, from, to, newId, now) {
-  if (levelItems(state, to).length) return 0;
-  const list = levelItems(state, from);
-  for (const { id, ...x } of list) state.levels[newId()] = { ...x, w: to, u: now };
-  return list.length;
-}
-
 // Every dated thing by day. Preparation is stored as "days before", so it moves with what it is for.
 // With no range: the reports inside the cycle, and typed duties up to a cycle either side.
 const RANK = { event: 0, deadline: 1, commitment: 2, prep: 3 };
@@ -340,41 +403,7 @@ export function duties(state, from, to) {
   return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : RANK[x.kind] - RANK[y.kind] || (x.time || '').localeCompare(y.time || '')));
 }
 
-// ── energy: what a commitment takes out of one day, as a share of that day ──
-export const COSTS = [
-  { n: 10, upTo: 15, name: 'Light', text: 'You barely notice it. The rest of the day stays as it was.' },
-  { n: 25, upTo: 35, name: 'Steady', text: 'A clear part of the day, with plenty left for other work.' },
-  { n: 50, upTo: 65, name: 'Heavy', text: 'Half the day’s energy. Room for one other big thing.' },
-  { n: 80, upTo: 100, name: 'Draining', text: 'Little is left after it. Keep the rest of that day light.' },
-];
-export const costLevel = (n) => (n >= 1 ? COSTS.find((c) => n <= c.upTo) || COSTS[3] : null);
-// One calendar year of whatever repeats, is a commitment, or has a cost. Preparation is not counted.
-// The most frequent come first on every day, so a weekly one keeps its place all the way down its column.
-export function yearLoad(state, year, keep = () => true) {
-  const from = `${year}-01-01`, to = `${year}-12-31`, often = [...Object.keys(REPEATS).slice(1), ''], days = {}, list = [];
-  for (const [id, d] of Object.entries(state.duties)) {
-    if (d.gone || !(d.repeat || d.kind === 'commitment' || d.cost) || !keep(d)) continue;
-    const span = d.end ? diffDays(d.date, d.end) : 0;
-    const all = rounds(d, addDays(from, -span), to);
-    if (all.length) list.push({ ...d, id, span, all, count: all.length });
-  }
-  list.sort((a, b) => often.indexOf(a.repeat || '') - often.indexOf(b.repeat || '') || (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1));
-  for (const { id, title, area, cost, span, all } of list) for (const { day, orig } of all) for (let i = 0; i <= span; i++) {
-    const key = addDays(day, i);
-    if (key >= from && key <= to) (days[key] ||= []).push({ id, orig, title, area, cost: cost || 0 });
-  }
-  const sum = Array(7).fill(0), n = Array(7).fill(0);
-  let over = 0;
-  for (let key = from; key <= to; key = addDays(key, 1)) {
-    const load = (days[key] || []).reduce((a, x) => a + x.cost, 0), wd = dateOf(key).getDay();
-    sum[wd] += load; n[wd]++;
-    if (load > 100) over++;
-  }
-  const add = (a) => a.reduce((x, y) => x + y, 0);
-  return { from, to, list, days, over, weekdays: sum.map((s, i) => Math.round(s / n[i])), average: Math.round(add(sum) / add(n)) };
-}
-
-// ── the linear year: a row per month, a column per day ──
+// ── the year: a row per month, a column per day ──
 // How many day columns a name needs at the narrowest the page gets. Too many only costs an extra line.
 const nameCols = (t, px) => Math.ceil((t.length * 6.6 + 14) / px);
 // By day name a month starts under its own weekday, so the widest needs 6 empty columns and 31 days.
@@ -438,6 +467,19 @@ function cleanMap(map, isKey, fix) {
   }
   return out;
 }
+// The old week table's four rows, and the crest that says the same.
+const LEVEL_ROWS = { school: 'school', home: 'chores', goals: '', biz: '' };
+// Its lines are the week's lines now. Every device works out the same copy, so nothing has to be moved once and for all.
+function foldLevels(levels, tactics) {
+  for (const [id, x] of Object.entries(levels)) {
+    const t = tactics['v' + id], own = { t: x.t, ...(x.l > 1 ? { l: x.l } : {}), ...(x.o ? { o: x.o } : {}), u: x.u };
+    if (!t) { if (!x.gone) tactics['v' + id] = { w: x.w, g: '', ...(LEVEL_ROWS[x.r] ? { c: [LEVEL_ROWS[x.r]] } : {}), ...own }; continue; }
+    // An older window can still change or remove the line in the old table. The newest word counts.
+    if (t.gone || !(x.u > t.u)) continue;
+    if (x.gone) tactics['v' + id] = { ...t, gone: true, u: x.u }; else { const { l, o, ...rest } = t; tactics['v' + id] = { ...rest, ...own }; }
+  }
+  return tactics;
+}
 const flag = (v) => (v.gone ? { gone: true } : {});
 const real = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e9;
 const isTime = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -467,6 +509,7 @@ function cleanDuty(d) {
     ...(on.length ? { on } : {}), ...(ex.length ? { ex: Object.fromEntries(ex) } : {}),
     ...(isDate(d.end) && d.end > d.date && diffDays(d.date, d.end) < DAYS ? { end: d.end } : {}),
     ...(isTime(d.time) ? { time: d.time } : {}),
+    // Two fields an earlier version wrote. Nothing shows them; they are carried along so old records stay whole.
     ...(num(Math.round(Number(d.cost))) ? { cost: Math.min(100, Math.round(Number(d.cost))) } : {}), ...words('why', d.why, 140),
     ...(prep.length ? { prep } : {}), ...flag(d),
   };
@@ -474,6 +517,8 @@ function cleanDuty(d) {
 export function clean(raw) {
   const s = isObj(raw) ? raw : {};
   const set = isObj(s.settings) ? s.settings : {};
+  const levels = cleanMap(s.levels, isId, (x) => (isDate(x.w) && Object.hasOwn(LEVEL_ROWS, x.r) && [1, 2, 3].includes(x.l) && text(x.t, 120).trim()
+    ? { w: weekStart(x.w), r: x.r, l: x.l, t: text(x.t, 120), ...(x.o && Object.hasOwn(OWNERS, x.o) ? { o: x.o } : {}), u: num(x.u), ...flag(x) } : null));
   return {
     v: 1,
     goals: cleanMap(s.goals, isId, (g, id) => {
@@ -492,7 +537,12 @@ export function clean(raw) {
     parked: cleanMap(s.parked, isId, (p) => ({ t: text(p.t, 200), u: num(p.u), ...flag(p) })),
     duties: cleanMap(s.duties, isId, (d) => (isDate(d.date) ? cleanDuty(d) : null)),
     years: cleanMap(s.years, (k) => /^\d{4}$/.test(k), (y) => ({ t: text(y.t, 140), u: num(y.u) })),
-    tactics: cleanMap(s.tactics, isId, (t) => (isDate(t.w) && text(t.t, 200).trim() ? { w: weekStart(t.w), t: text(t.t, 200), g: isId(t.g) ? t.g : '', u: num(t.u), ...flag(t) } : null)),
+    tactics: foldLevels(levels, cleanMap(s.tactics, isId, (t) => {
+      if (!isDate(t.w) || !text(t.t, 200).trim()) return null;
+      const c = Array.isArray(t.c) ? [...new Set(t.c.filter((x) => typeof x === 'string' && /^[a-z0-9-]{1,40}$/i.test(x)))].slice(0, 12) : null;
+      return { w: weekStart(t.w), t: text(t.t, 200), g: isId(t.g) ? t.g : '', ...(t.l === 2 || t.l === 3 ? { l: t.l } : {}), ...(t.o && typeof t.o === 'string' && Object.hasOwn(OWNERS, t.o) ? { o: t.o } : {}),
+        ...(c ? { c } : {}), ...(isDate(t.d) ? { d: t.d } : {}), ...(isDate(t.x) ? { x: t.x } : {}), u: num(t.u), ...flag(t) };
+    })),
     drives: cleanMap(s.drives, isPair, (d) => ({ n: Math.min(20, Math.round(num(d.n))), u: num(d.u) })),
     marks: cleanMap(s.marks, isPair, (m) => (real(m.v) ? { v: m.v, u: num(m.u), ...flag(m) } : null)),
     checks: cleanMap(s.checks, isDate, (c) => {
@@ -506,8 +556,7 @@ export function clean(raw) {
       return { ...words('glad', r.glad, 200), ...(v.length ? { v: Object.fromEntries(v) } : {}), ...(typeof r.her === 'boolean' ? { her: r.her } : {}),
         ...(Number.isInteger(r.sure) && r.sure >= 0 && r.sure <= 10 ? { sure: r.sure } : {}), ...words('fix', r.fix, 120), ...(ex.length ? { ex } : {}), ...(r.q === true ? { q: true } : {}), ...(isDate(r.d) ? { d: r.d } : {}), u: num(r.u) };
     }),
-    levels: cleanMap(s.levels, isId, (x) => (isDate(x.w) && Object.hasOwn(LEVEL_ROWS, x.r) && [1, 2, 3].includes(x.l) && text(x.t, 120).trim()
-      ? { w: weekStart(x.w), r: x.r, l: x.l, t: text(x.t, 120), ...(x.o && Object.hasOwn(OWNERS, x.o) ? { o: x.o } : {}), u: num(x.u), ...flag(x) } : null)),
+    levels,
     someday: cleanMap(s.someday, isId, (x) => (isMonth(x.m) && text(x.t, 60).trim()
       ? { m: x.m, t: text(x.t, 60), ...(typeof x.area === 'string' && Object.hasOwn(AREAS, x.area) ? { area: x.area } : {}), u: num(x.u), ...flag(x) } : null)),
     settings: {
@@ -541,7 +590,7 @@ function mergeDays(a, b) {
   return out;
 }
 export function merge(a, b) {
-  const x = clean(a), y = clean(b);
+  const x = clean(a), y = clean(b), levels = mergeMap(x.levels, y.levels);
   return {
     v: 1,
     goals: mergeMap(x.goals, y.goals),
@@ -549,12 +598,12 @@ export function merge(a, b) {
     parked: mergeMap(x.parked, y.parked),
     duties: mergeMap(x.duties, y.duties),
     years: mergeMap(x.years, y.years),
-    tactics: mergeMap(x.tactics, y.tactics),
+    tactics: foldLevels(levels, mergeMap(x.tactics, y.tactics)),
     drives: mergeMap(x.drives, y.drives),
     marks: mergeMap(x.marks, y.marks),
     checks: mergeMap(x.checks, y.checks),
     resets: mergeMap(x.resets, y.resets),
-    levels: mergeMap(x.levels, y.levels),
+    levels,
     someday: mergeMap(x.someday, y.someday),
     settings: y.settings.u > x.settings.u ? y.settings : x.settings,
   };

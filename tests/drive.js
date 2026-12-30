@@ -17,7 +17,7 @@ const settle = async () => { await sleep(900); await real(() => window.__offline
 
 // Today and Reset are one place in the menu, the six steps of the plan are another.
 const tab = (v) => { window.go(v === 'reset' ? 'reset' : v === 'day' ? 't13' : 'plan'); press(`[data-act="lrtab"][data-v="${v}"]`); };
-const more = () => { if (!$('.l-more2.on')) press('[data-act="lrmore"]'); };
+const more = () => { if (!$('[data-act="lrmore"].on')) press('[data-act="lrmore"]'); };
 const goalOn = (title) => [...view().querySelectorAll('.l-cand')].find((c) => c.querySelector('h3').textContent === title);
 // Say it, choose it, then say what will be finished: the way a goal gets into the 13 weeks.
 async function addGoal(name, title, total) {
@@ -279,13 +279,40 @@ async function planner(mode) {
   check('saved: two days, every second week, until the end', !sheet() && club?.repeat === 'week2' && club.on.join() === '2,4' && rounds('Club <i>night</i>').length === 6, JSON.stringify([club, rounds('Club <i>night</i>')]));
   check('it is on its day, and its crest too', /Club <i>night/.test($(`.l-wday[data-v="${D}"]`).textContent) && !$('.l-wdays i i') && cards('tags').some((t) => t.crests.join() === 'chores'));
   const club1 = () => press(`.l-wag[data-id="${cid}"]`);
-  club1(); check('its line opens it', S('[name="title"]').value === 'Club <i>night</i>' && /Only the one of/.test(sheet().textContent)); tap('skip'); await settle();
-  check('one round skipped', !sheet() && saved().duties[cid].ex[D] === '' && rounds('Club <i>night</i>').length === 5); await undo(); check('and brought back', !saved().duties[cid].ex);
-  club1(); tap('move'); check('moving needs a day', /Pick the new day first/.test(sheet().textContent)); set('moveto', '2027-01-22'); tap('move'); await settle();
-  check('one round moved', saved().duties[cid].ex[D] === '2027-01-22' && rounds('Club <i>night</i>').includes('2027-01-22')); act('pwpick', '2027-01-22');
-  club1(); set('title', 'Club evening'); await done(); check('changing all of it keeps the moved one', saved().duties[cid].ex?.[D] === '2027-01-22' && saved().duties[cid].title === 'Club evening');
-  club1(); tap('back'); await settle(); check('put back, and the sheet says so', !saved().duties[cid].ex && !/Put back/.test(sheet().textContent) && /Skip it/.test(sheet().textContent)); tap('cancel'); act('pwpick', D);
-  club1(); tap('remove'); await settle(); check('removed, with an undo bar', !!saved().duties[cid].gone && /Removed “Club evening”/.test(text())); await undo(); check('undo restores it', !saved().duties[cid].gone);
+  const N = 'Club <i>night</i>', which = async (v) => { tap('which', v); await settle(); };
+  club1(); check('its line opens it on that day', S('[name="title"]').value === N && S('[name="date"]').value === D); tap('done'); check('nothing changed, nothing asked', !sheet());
+  club1(); tap('remove'); check('removing asks which ones', /Remove which ones/.test(sheet().textContent) && [...sheet().querySelectorAll('.dt-pick b')].map((b) => b.textContent).join('|') === 'Only Thu 21 Jan|Thu 21 Jan and all after it' && document.activeElement.dataset.v === 'one', sheet().textContent);
+  tap('noask'); check('Go back leads back', S('[name="title"]').value === N); tap('remove'); await which('one');
+  check('only one is gone', !sheet() && saved().duties[cid].ex[D] === '' && rounds(N).length === 5 && /Removed “Club <i>night<\/i>” of/.test(text())); await undo(); check('and brought back', !saved().duties[cid].ex);
+  club1(); set('date', '2027-01-22'); tap('done'); await which('one');
+  check('one moved', saved().duties[cid].ex[D] === '2027-01-22' && rounds(N).includes('2027-01-22') && rounds(N).length === 6); act('pwpick', '2027-01-22');
+  club1(); check('a moved one opens on its new day', S('[name="date"]').value === '2027-01-22'); tap('back'); await settle(); check('put back, and the sheet says so', !saved().duties[cid].ex && !/Put back/.test(sheet().textContent) && S('[name="date"]').value === D); tap('done'); check('with nothing left to save', !sheet()); act('pwpick', D);
+  club1(); set('title', 'Quiz night'); set('time', '20:00'); tap('done'); await which('one');
+  check('one changed, the others not', rounds('Quiz night').join() === D && rounds(N).length === 5 && !duty('Quiz night')[1].repeat && duty('Quiz night')[1].time === '20:00' && cards('tags').filter((t) => t.crests.join() === 'chores').length === 2, JSON.stringify(saved().duties)); await undo(); check('undo takes both back', !duty('Quiz night')[1] && rounds(N).length === 6);
+  club1(); set('title', 'Club evening'); tap('done'); await which('rest'); const [eid, eve] = duty('Club evening');
+  check('this one and all after it', rounds(N).join() === '2027-01-05,2027-01-07,2027-01-19' && rounds('Club evening').join() === '2027-01-21,2027-02-02,2027-02-04' && eve.repeat === 'week2', JSON.stringify([rounds(N), rounds('Club evening')])); await undo(); check('undone in one go', saved().duties[eid].gone && rounds(N).length === 6);
+  club1(); set('repeat', 'week'); tap('done'); check('a new repeat can only go on from here', sheet().querySelectorAll('.dt-pick').length === 1 && /and all after it/.test(sheet().textContent)); tap('cancel');
+  club1(); set('date', '2027-01-19'); tap('done'); check('a day it already has is for this one only', sheet().querySelectorAll('.dt-pick').length === 1 && /Only Thu 21 Jan/.test(sheet().textContent) && /cannot repeat from here/.test(sheet().textContent)); tap('cancel');
+  club1(); tap('remove'); await which('rest'); check('removed from here on', !saved().duties[cid].gone && rounds(N).length === 3); await undo();
+  tab('day'); press(`.l-lib[data-id="${cid}"]`); check('Today opens it too', S('[name="date"]').value === D); tap('cancel');
+  tab('cycle'); press('[data-tab="setup"]'); press(`[data-act="dateopen"][data-id="${cid}"]`); check('the full list changes every one', /changes every one/.test(sheet().textContent)); set('title', 'Club evening'); await done(); check('at once', rounds('Club evening').length === 6);
+  press(`[data-act="dateopen"][data-id="${cid}"]`); tap('remove'); await settle(); check('removed, with an undo bar', !!saved().duties[cid].gone && /Removed “Club evening”/.test(text())); await undo(); check('undo restores it', !saved().duties[cid].gone);
+  { // the later half of a rule that was cut in two: the 31st, from February on
+    const seed = JSON.parse(JSON.stringify(saved())); seed.duties.z31 = { title: 'Month end', date: '2027-01-31', from: '2027-02-28', repeat: 'month', until: '2027-04-30', u: Date.now() }; window.__remote('users/test/thirteen/state', seed); await sleep(100);
+    const z = () => saved().duties.z31, openZ = () => press('[data-act="dateopen"][data-id="z31"]');
+    openZ(); check('a later half opens on its own first day', S('[name="date"]').value === '2027-02-28'); set('title', 'Pay day'); if (S('[data-l="more"]')) tap('more'); tap('wear', 'chores'); await done(); const worn = () => cards('tags').filter((t) => t.crests.join() === 'chores').length, wore = worn();
+    check('a new name keeps its days', z().date === '2027-01-31' && z().from === '2027-02-28' && rounds('Pay day').join() === '2027-02-28,2027-03-31,2027-04-30', JSON.stringify(z()));
+    check('changing them all can be undone', /Changed “Pay day”/.test(text())); await undo(); check('and is, with its crests', z().title === 'Month end' && worn() === wore - 1, JSON.stringify(cards('tags')));
+    openZ(); set('date', '2027-02-15'); await done(); check('a new day starts from that day', !z().from && rounds('Month end').join() === '2027-02-15,2027-03-15,2027-04-15', JSON.stringify(z()));
+    openZ(); tap('remove'); await settle(); act('undoclose'); }
+  press('[data-tab="plan"]'); act('lrtab', 'week'); act('pwpick', D);
+
+  // what else: the week, on Today
+  tab('day'); check('it is folded away', !$('.l-else .l-tier')); press('[data-act="lrelse"]'); const el = (t) => [...view().querySelectorAll('.l-else .l-wline')].find((x) => x.querySelector('.l-wt').textContent.includes(t));
+  check('it opens the week in its levels', $('.l-else .t2') && !!el('Third workout') && !!el('Dishes') && !$('.l-else textarea'), $('.l-else').textContent);
+  { const at = () => saved().days[D].items.findIndex((x) => x.t === 'Third workout'), b = el('Third workout').querySelector('[data-act="lrpull"]'), room = saved().days[D].items.slice(1).some((x) => !x.t.trim()); check('a line can be put on today when there is room', !!b === room, String(room)); if (b) { b.click(); await settle(); check('and then it is there', at() > 0 && /On today/.test(el('Third workout').textContent)); } }
+  { const id = idOf('Third workout'); el('Third workout').querySelector('.l-rb').click(); await settle(); check('ticked here, ticked in the week', T.tacticDone(saved(), id) && el('Third workout').matches('.done')); el('Third workout').querySelector('.l-rb').click(); await settle(); check('and unticked', !T.tacticDone(saved(), id)); }
+  await fits('Today, opened'); press('[data-k="else-week"]'); check('Plan the week leads there', !!$('.l-tiers') && $('.l-wday[aria-pressed="true"]').dataset.v === D);
   act('dateadd'); set('title', 'Preach'); set('date', '2027-02-14'); set('ready', '7'); check('getting ready asks for what', document.activeElement.name === 'pt0'); set('pt0', 'Outline'); set('ready', '1'); await done();
   check('it is saved with its days before', JSON.stringify(duty('Preach')[1].prep) === '[{"t":"Outline","n":7},{"t":"Get ready","n":1}]', JSON.stringify(duty('Preach')[1]));
   act('dateadd'); set('title', 'Slip'); S('[name="date"]').type = 'text'; set('date', '0027-01-05'); tap('done'); check('a year typed halfway is refused', /Check the year/.test(sheet().textContent) && !duty('Slip')[1]); tap('cancel');
@@ -300,6 +327,12 @@ async function planner(mode) {
   check('something without a day stands with its month', some()?.[1].m === '2027-08' && /Read <b>three/.test($('.l-ysome').textContent)); openSome(); tap('remove'); await settle(); check('it can go', !some()); await undo(); check('and come back', !!some());
   press('[data-act="lrtab"][data-v="cycle"]'); press('[data-tab="setup"]'); check('and is in the full list, whatever its year', /Read <b>three<\/b>\s*August 2027/.test(text())); press('[data-tab="plan"]'); tab('year');
   openSome(); tap('noday'); set('date', '2027-08-14'); await done(); check('given a day, it moves onto the calendar', !some() && duty('Read <b>three</b>')[1]?.date === '2027-08-14' && !$('.l-ysome')); await fits('the year');
+  const box = () => $('.l-year'), heads = () => [...view().querySelectorAll('.l-yh span')].map((e) => e.textContent), day1 = (k) => $(`[data-k="lb-${k}"]`), left = (el) => Math.round(el.getBoundingClientRect().left), top = (el) => el.getBoundingClientRect().top;
+  check('the year starts lined up by weekday, with the weekdays on top', heads().length === 37 && heads().slice(0, 7).join() === 'Su,Mo,Tu,We,Th,Fr,Sa' && left(day1('2027-01-03')) === left(day1('2027-02-07')) && day1('2027-08-14').textContent === '14');
+  box().scrollTop = 9999; check('the names of the days stay on top', Math.abs(top($('.l-yh')) - top(box())) < 1); box().scrollTop = 0;
+  if (!phone) { const b = box().getBoundingClientRect(); check('all twelve months are on the screen at once', view().querySelectorAll('.l-ym').length === 12 && box().scrollHeight <= box().clientHeight + 1 && box().scrollWidth <= box().clientWidth + 1 && b.bottom <= innerHeight, `${box().scrollHeight} in ${box().clientHeight}, ends at ${b.bottom} of ${innerHeight}`); }
+  act('lryby', 'date'); check('Dates puts the 1st under the 1st, with 1 to 31 on top', heads().join() === Array.from({ length: 31 }, (_, i) => i + 1).join() && left(day1('2027-08-01')) === left(day1('2027-02-01')) && day1('2027-08-14').textContent === 'S' && $('[data-act="lryby"][data-v="date"]').getAttribute('aria-pressed') === 'true'); await fits('the year by date');
+  tab('week'); tab('year'); check('and it is remembered', heads().length === 31 && localStorage.getItem('patch-year-by') === 'date'); act('lryby', 'day'); check('and Weekdays brings them back', heads().length === 37);
   tab('cycle'); press('[data-tab="setup"]'); check('every date is in the list', /Preach/.test($('.t13-dates').textContent) && /Club evening/.test($('.t13-dates').textContent)); press('[data-tab="plan"]'); check('and Back leads back', !!$('.l-plan2'));
   for (const w of phone ? [320, 375] : []) { act('lrtab', 'week'); act('dateadd'); tap('more'); set('repeat', 'week'); const d = sheet(), b = d.querySelector('.lfd-body'); d.style.width = d.style.maxWidth = w + 'px'; await sleep(40); check(`the date sheet fits ${w}px`, b.scrollWidth <= b.clientWidth + 1, `${b.scrollWidth} > ${b.clientWidth}`); tap('cancel'); }
   check('nothing says energy any more', !/energy/i.test(document.body.innerText));
@@ -339,11 +372,14 @@ async function shot(name) {
   window.__remote('users/test/thirteen/state', state);
   await settle();
   if (name === 'habits') { window.go('today'); return; }
-  const at = name.replace(/^phone-|-(open|days|more|date|datemore)$/g, ''); tab({ today: 'day', setup: 'goals' }[at] || at);
+  const at = name.replace(/^phone-|-(dates-)?(laptop|wide)$|-(open|days|more|date|dates|datemore|dateround|else|ask)$/g, ''); tab({ today: 'day', setup: 'goals' }[at] || at);
   if (at === 'setup') press('[data-tab="setup"]');
+  if (/-dates/.test(name)) press('[data-act="lryby"][data-v="date"]');
   if (/-more$/.test(name) && at === 'today') more();
   if (/-lift$/.test(name)) press('[data-act="lrlift"]');
   if (/-(open|days)$/.test(name)) { $('.t2 textarea').focus(); if (/days/.test(name)) press('.l-wline.open [data-act="pwbar"]'); return; }
+  if (/-else$/.test(name)) press('[data-act="lrelse"]');
+  if (/-(ask|dateround)$/.test(name)) { press('[data-act="pwpick"][data-v="2027-01-22"]'); press('.l-wag[data-id="s2"]'); if (/ask/.test(name)) { const t = document.querySelector('.dt [name="title"]'); t.value = 'DGroup at ours'; t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.dt [data-l="done"]').click(); } return; }
   if (/-date(more)?$/.test(name)) { press('.l-wag[data-id="s2"], [data-act="dateadd"]'); if (/datemore/.test(name)) document.querySelector('.dt [data-l="more"]').click(); return; }
   document.activeElement?.blur();
 }

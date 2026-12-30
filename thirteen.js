@@ -23,7 +23,7 @@ let toTop = false;           // a new screen starts at its top, not where the la
 let saveTimer = null;
 const drafts = {};           // typed into a form but not saved yet, by data-k
 let hint = null;             // { k, text }: a short reply beside the control that was just pressed
-let undo = null;             // { map, id, prev, text }: the last removal, skip or move
+let undo = null;             // { map, id, prev, made, text }: the last removal, skip or change; made is a record that came with it, also() puts back what is kept elsewhere
 let stale = false;           // another device changed something while a field had focus
 
 const todayKey = () => T.keyOf(new Date());
@@ -151,7 +151,7 @@ const hintFor = (k) => (hint?.k === k ? `<p class="t13-hint" role="status">${esc
 function nudge(k, text, focus) {
   hint = { k, text };
   render();
-  root.querySelector(`[data-k="${focus}"]`)?.focus();
+  root.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus();
   return false;
 }
 function parkedBlock(plain) {
@@ -211,7 +211,8 @@ function comingUp(today) {
 // ── dates and vacation ──
 function setupView() {
   const s = state.settings;
-  const mine = Object.entries(state.duties).filter(([, d]) => !d.gone).sort((a, b) => (a[1].date < b[1].date ? -1 : 1));
+  const mine = Object.entries(state.duties).filter(([, d]) => !d.gone).sort((a, b) => ((a[1].from || a[1].date) < (b[1].from || b[1].date) ? -1 : 1));
+  const dmy = (k) => fmt(k, { day: 'numeric', month: 'short', year: 'numeric' });
   const some = Object.entries(state.someday).filter(([, x]) => !x.gone).sort((a, b) => (a[1].m < b[1].m ? -1 : 1));      // the year page shows one year, this shows them all
   return `<div class="t13 t13-light t13-setup">
     <div class="t13-between"><h2>Dates and vacation</h2><button type="button" class="t13-btn" data-act="tab" data-tab="plan" data-k="setupback">Back</button></div>
@@ -224,13 +225,13 @@ function setupView() {
     </form>
     <div class="t13-between"><h2>Every date</h2><button type="button" class="t13-btn" data-act="dateadd" data-k="dateadd">Add a date</button></div>
     <p class="t13-muted">Draft report (5th working day) and final report (9th) are added for you. Public holidays after 1 January are not allowed for.</p>
-    <div class="t13-dates">${mine.map(([id, d]) => `<button type="button" class="t13-row" data-act="dateopen" data-id="${esc(id)}" data-occ="" data-k="du-${esc(id)}"><span>${esc(d.title)}</span><em>${fmt(d.date, { day: 'numeric', month: 'short', year: 'numeric' })}${d.repeat ? ', ' + T.REPEATS[d.repeat].toLowerCase().replace(/ \(.*/, '') : ''}</em></button>`).join('') || '<p class="t13-muted">Nothing added yet.</p>'}</div>
+    <div class="t13-dates">${mine.map(([id, d]) => `<button type="button" class="t13-row" data-act="dateopen" data-id="${esc(id)}" data-occ="" data-k="du-${esc(id)}"><span>${esc(d.title)}</span><em>${dmy(d.from || d.date)}${d.repeat ? ', ' + T.REPEATS[d.repeat].toLowerCase().replace(/ \(.*/, '') : ''}${d.until ? ', until ' + dmy(d.until) : ''}</em></button>`).join('') || '<p class="t13-muted">Nothing added yet.</p>'}</div>
     ${some.length ? `<h2>No day yet</h2><div class="t13-dates">${some.map(([id, x]) => `<button type="button" class="t13-row" data-act="dateopen" data-some="${esc(id)}" data-k="ds-${esc(id)}"><span>${esc(x.t)}</span><em>${fmt(x.m + '-01', { month: 'long', year: 'numeric' })}</em></button>`).join('')}</div>` : ''}
     <p class="t13-sync">${esc(syncNote)}</p>
   </div>`;
 }
 
-// Removing, skipping and moving never ask first: this bar is the safety net.
+// Nothing here asks “are you sure”: this bar is the safety net.
 const undoBar = () => (undo ? `<div class="t13-undo t13-noprint" role="status"><span>${esc(undo.text)}</span><button type="button" data-act="undo" data-k="undo">Undo</button><button type="button" data-act="undoclose" aria-label="Close this message">×</button></div>` : '');
 
 // Text lines grow with what is in them, so a long must-do stays readable.
@@ -254,17 +255,17 @@ export function render(fromSync) {
   shownToday = today;
   shownPhase = check.phase();
   // A redraw rebuilds the inner scrollers, so put them back where they were.
-  const side = [...root.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollLeft]), top = root.scrollTop;
+  const side = [...root.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollLeft, el.scrollTop]), top = root.scrollTop;
   const full = check.screen(tab) || week.screen(tab);
   if (!full && FULL.includes(tab)) tab = origin;      // its night is over
   root.innerHTML = (full || (tab === 'setup' ? setupView() : row.draw(tab === 'reset'))) + undoBar();
   for (const [k, v] of Object.entries(drafts)) { const el = root.querySelector(`form [data-k="${k}"]`); if (el) el.value = v; }
   fitText();
-  for (const [k, x] of side) { const el = x && root.querySelector(`[data-scroll="${k}"]`); if (el) el.scrollLeft = x; }
+  for (const [k, x, y] of side) { const el = (x || y) && root.querySelector(`[data-scroll="${k}"]`); if (el) { el.scrollLeft = x; el.scrollTop = y; } }
   // The year is wider than a phone: start at today, then stay where it was moved to.
   const yr = root.querySelector('.l-year'), cell = yr && !side.some(([k]) => k === 'year') && yr.querySelector('.now'); if (cell) yr.scrollLeft = cell.offsetLeft - yr.clientWidth / 2;
   if (toTop) { root.scrollTop = 0; toTop = false; } else if (root.scrollTop !== top) root.scrollTop = top;
-  if (focus) { const el = root.querySelector(`[data-k="${focus}"]`); el?.focus({ preventScroll: true }); if (caret && el?.tagName === 'TEXTAREA') el.setSelectionRange(...caret); }
+  if (focus) { const el = root.querySelector(`[data-k="${CSS.escape(focus)}"]`); el?.focus({ preventScroll: true }); if (caret && el?.tagName === 'TEXTAREA') el.setSelectionRange(...caret); }
 }
 
 const ACTIONS = {
@@ -272,7 +273,7 @@ const ACTIONS = {
   help: () => { openHelp(tab === 'plan' || tab === 'reset' ? tab : 't13'); return false; },
   scoregoal: (el) => { const card = goalIndex(store.cards).get(el.dataset.id); if (!card) return false; row.edit(card.id); toTop = true; },
   print: () => { window.print(); return false; },
-  undo: () => { if (undo) { const { map, id, prev } = undo; if (map === 'tactics') T.bringBack(state, id, prev, todayKey(), Date.now()); else T.restoreRecord(state, map, id, prev, Date.now()); undo = null; save(); } },
+  undo: () => { if (undo) { const { map, id, prev, made, also } = undo; if (map === 'tactics') T.bringBack(state, id, prev, todayKey(), Date.now()); else { T.restoreRecord(state, map, id, prev, Date.now()); if (made) T.removeRecord(state, map, made, Date.now()); also?.(); } undo = null; save(); } },
   undoclose: () => { undo = null; },
   done: (el) => {
     const day = el.dataset.day, i = +el.dataset.i, it = T.dayItems(state, day)[i];

@@ -186,6 +186,7 @@ on Today. The screens are in Part 7.
 `area` and `prep`. Think of a repeat as a stamp: only the first date and the rule are saved, and `duties()` works out the rest for the
 dates on screen. Preparation is saved as "days before", so moving an event moves its preparation too.
 - *One round apart:* `ex` maps the date the rule gave to `''` (skipped) or a new date (moved), like a sticky note on a printed timetable. `rounds()` applies it.
+- *Only this one, or all after it:* a repeating date opens on the round you tapped (`roundOf`), and Save or Remove asks which ones. *Only this one* (`changeOne`) crosses the round off the timetable and writes a separate note for that day. *All after it* (`changeRest`) stops the old timetable the day before (`until`) and prints a new one from there, so the past keeps its old look. `from` is only needed when the new one must keep counting from the old first day, such as the 31st seen in February. Undo takes both records back (`made`). From the full list there is no round, so a change there is for every one.
 - *No day yet:* `someday` holds `{ m: 'YYYY-MM', t }`. Giving it a day makes a normal entry; the old line goes only once that entry is saved.
 - *One sheet for all of it:* `dates.js`. Name and day first, the rest behind More. It opens from Week, the year and the list under "Dates, vacation and duties".
 - *Undo* is a removal flag taken back: `restoreRecord()` writes the old record with a newer time, so it also wins on other devices.
@@ -229,6 +230,7 @@ Think of one road seen from different heights. From a plane you see three years,
 - **Two doors, one room:** Today (today and the resets) and Plan (all goals, 3 years, the year, 13 weeks, 4 weeks, week) both open `#view-t13` and share one record. `go('t13')` calls `home()`, `go('plan')` calls `openPlan()`, `go('reset')` opens the second tab of Today. Each remembers its own day: `S.day` for Today, `S.at` for Plan.
 - **Files:** `row-core.js` holds the rules (tested in `tests/row-core.test.mjs`). `row.js` draws the tabs inside the page that `thirteen.js` owns and uses its buttons for ticking and checks, so there is one way to finish a task.
 - **Today is light on purpose:** what is not for doing now waits behind More (`S.more`).
+- **What else can I do?** (`elseBox` in `row.js`, `S.else`) unfolds this week's lines in their three levels. The circle is the week's own tick; “+ Today” gives the line today (`giveDay`) and only shows when the list has room (`hasRoom`).
 - **Week never redraws while you write** (`weekpage.js`). The first letter turns the empty line into a record and puts a new empty one under it. `leave()` closes the line, and removes it if it was emptied. The bar only swaps its own piece of the page.
 - **Today works like a paper list:** write first, label second. All three lines are always in the page; classes decide what shows. `folded()` hides an optional line until it is written in, apart from one empty one. `unfold(i, bar)` opens the bar under line `i` (`goals`, `crests` or `time`). Opening and closing never redraws, so a press always lands; `lineEvents` holds that wiring.
 - **Crests follow the words:** a crest is saved under the words of its task (`taskTag`). `keepTag()` moves it along when the words change, as long as it is still the same job (`sameJob`).
@@ -289,9 +291,11 @@ Nothing is written until the cloud record has been read, because reading it is t
 
 ## The year
 
-Think of a ruler for each month, laid one under the other, each slid along so that Sundays stand under Sundays. Plan, 2027 draws it.
+Think of a ruler for each month, laid one under the other. **Weekdays** slides each one along so that Sundays stand under Sundays; **Dates** lines them all up at the 1st. Plan, 2027 draws it.
 
 - **Worked out:** `linearYear()` in `thirteen-core.js` cuts anything that runs past the end of a month, decides where each name fits and gives it a line of its own, so names never overlap.
+- **The toggle** is `yearBy` in `row.js`, kept on the device (`patch-year-by`). The row on top names the columns and each box says the other half: weekdays on top and the date in the box, or 1 to 31 on top and the weekday's letter in the box.
+- **It fits the screen:** `year()` counts the lines it needs (`--n`), and `row.css` divides the height left under the title by that to get the height of one line (`--u`). Below its smallest size (`--low`) the box scrolls inside itself, with the top row pinned. Vision, goals and decisions stand under it.
 - **On the phone** the year is wider than the screen. It starts at today, and the names stay in sight while you move it sideways (`position: sticky` in `row.css`).
 
 ## Who may read what

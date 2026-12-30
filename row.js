@@ -20,9 +20,12 @@ const RESETS = {
   year: ['Year', 'One day', 'The pilgrim', 'Go back to the 3-year vision before you plan anything.'],
 };
 const GREY = '#565f86', TEN = 600000;
+// How the year is lined up, kept on this device: 'day' puts Sundays under Sundays, 'date' puts the 1st under the 1st.
+const BYKEY = 'patch-year-by';
+let yearBy = 'day'; try { if (localStorage.getItem(BYKEY) === 'date') yearBy = 'date'; } catch { /* weekdays then */ }
 
 export function createRow({ state, save, render, root, page, open, todayKey, newId, esc, fmt, hint, parts, removed, dates, checkStatus, weekStatus }) {
-  const fresh = () => ({ view: 'week', at: '', day: '', more: false, only: '', lift: false, next: false, rt: '', ed: null, heard: null, mid: '', say: '', wheel: null, redo: {}, end: 0, edit: -1, bar: 'goals', words: null });
+  const fresh = () => ({ view: 'week', at: '', day: '', more: false, else: false, only: '', lift: false, next: false, rt: '', ed: null, heard: null, mid: '', say: '', wheel: null, redo: {}, end: 0, edit: -1, bar: 'goals', words: null });
   let S = fresh(), ticker = null;
   const cards = () => store.cards, app = () => store.app, today = todayKey;
   // Plan looks at one day (S.at), Today at another (S.day): leafing through one never moves the other. Before the 13 weeks start, Plan begins at their first week.
@@ -73,7 +76,7 @@ export function createRow({ state, save, render, root, page, open, todayKey, new
     const tabs = here ? tab('day', 'Today') + tab('reset', 'Reset') : Object.entries(PLAN).map(([id, [long, short]]) => tab(id, long || T.yearNow(state(), today()), short)).join('');
     const tool = here ? btn('lrlift', 'I need a lift', { cls: 'l-big', more: `aria-expanded="${S.lift}"` }) : v === 'goals' ? '' : btn('print', 'Print', { cls: 'l-ghost l-print' });
     return `<div class="t13 t13-light lr lr-${v} ${here ? 'l-now2' : 'l-plan2'}">${defs}<header class="l-head"><div class="l-top t13-noprint"><nav class="l-tabs" aria-label="${here ? 'Today' : 'Your plan, from all goals to this week'}">${tabs}</nav>${tool}</div>
-      <div class="l-title"><div><h1 tabindex="-1">${esc(h)}</h1><p class="l-mut">${esc(sub)}</p></div>${move}${parts.help}</div></header>${here && S.lift ? liftBox() : ''}${spine}${body}${parts.sync()}</div>`;
+      <div class="l-title"><div><h1 tabindex="-1">${esc(h)}</h1><p class="l-mut">${esc(sub)}</p></div>${move}${v === 'year' ? yearTools() : ''}${parts.help}</div></header>${here && S.lift ? liftBox() : ''}${spine}${body}${parts.sync()}</div>`;
   }
   function strip() {
     const list = store.crests().filter((c) => !c.state || c.state === 'now' || c.id === S.only);
@@ -144,24 +147,30 @@ export function createRow({ state, save, render, root, page, open, todayKey, new
     return `<div class="l-y3"><b>${y}</b><div class="l-col">${area('vision', y, words(y), 'Vision for ' + y, y < cur ? 'What kind of year was it?' : 'What kind of year will it be?', 'l-yv')}<div class="l-q">${y < cur ? past : y === cur ? ahead + past : ahead}</div></div></div>`;
   }).join(''));
 
+  const yearTools = () => `<span class="l-ytools t13-noprint"><span class="l-seg" role="group" aria-label="Line the months up by">${[['date', 'Dates'], ['day', 'Weekdays']].map(([v, t]) => btn('lryby', t, { v, k: 'yby-' + v, more: `aria-pressed="${yearBy === v}"` })).join('')}</span>${btn('dateadd', sym('plus', 18, 2.4) + 'Add a date', { cls: 'l-ghost l-ic', k: 'dateadd' })}</span>`;
   function year() {
+    const byDay = yearBy === 'day', cols = T.yearCols(byDay);
     const Y = +T.yearNow(state(), today()), s = state(), gs = goals(), fl = floors(), t = today();
     const lit = (key) => key <= t && key >= start() && R.marks(s, gs, fl, status, key, t).did.length > 0;
-    const months = T.linearYear(s, Y, [], true);
+    const months = T.linearYear(s, Y, [], byDay);
     if (start().startsWith(Y + '-')) { const mo = months[+start().slice(5, 7) - 1], a = +start().slice(8); mo.cy = { a, t: `Cycle ${R.cycleNo(start())} starts` }; }
     const rows = months.map((mo) => {
       const days = Array.from({ length: mo.days }, (_, i) => {
-        const key = `${mo.m}-${String(i + 1).padStart(2, '0')}`, w = ((Math.floor(T.dayIndex(s, key) / 7) % 13) + 13) % 13, c = key === t ? ' now' : lit(key) ? ' lit' : key < start() ? '' : w === 12 ? ' z' : R.isReset(w) ? ' rs' : '';
-        return `<button type="button" class="l-yd${c}" style="grid-column:${mo.shift + i + 1}" tabindex="${key === (t.startsWith(Y + '-') ? t : Y + '-01-01') ? 0 : -1}" data-act="lrday" data-v="${key}" data-k="lb-${key}" aria-label="${fmt(key, { weekday: 'long', day: 'numeric', month: 'long' })}${lit(key) ? ', something moved' : ''}">${i + 1}</button>`;
+        const key = `${mo.m}-${String(i + 1).padStart(2, '0')}`, w = ((Math.floor(T.dayIndex(s, key) / 7) % 13) + 13) % 13, c = key === t ? ' now' : lit(key) ? ' lit' : key < start() ? '' : w === 12 ? ' z' : R.isReset(w) ? ' rs' : '', su = !byDay && T.dateOf(key).getDay() === 0 ? ' su' : '';
+        return `<button type="button" class="l-yd${c}${su}" style="grid-column:${mo.shift + i + 1}" tabindex="${key === (t.startsWith(Y + '-') ? t : Y + '-01-01') ? 0 : -1}" data-act="lrday" data-v="${key}" data-k="lb-${key}" aria-label="${fmt(key, { weekday: 'long', day: 'numeric', month: 'long' })}${lit(key) ? ', something moved' : ''}">${byDay ? i + 1 : T.WEEKDAYS[T.dateOf(key).getDay()][0]}</button>`;
       }).join('');
+      const cy = mo.cy ? mo.cy.a + mo.shift : 0, late = cy + 6 > cols;      // too near the end of the line: its name goes to the left
       const off = S.only, bars = mo.segs.filter((x) => !off || R.dutyCrests(cards(), x).includes(off)).map((x) => {
-        const run = x.b > x.a, inside = x.name === 'in', lo = Math.max(1, x.name === 'left' ? x.lo + mo.shift : x.a + mo.shift), hi = Math.min(38, x.name === 'right' ? x.hi + mo.shift + 1 : x.b + mo.shift + 1);
+        const run = x.b > x.a, inside = x.name === 'in', lo = Math.max(1, x.name === 'left' ? x.lo + mo.shift : x.a + mo.shift), hi = Math.min(cols + 1, x.name === 'right' ? x.hi + mo.shift + 1 : x.b + mo.shift + 1);
         return `<button type="button" class="l-yb${inside ? '' : ' o'}${x.name === 'left' ? ' l' : ''}" data-act="dateopen" data-id="${esc(x.id)}" data-occ="${x.orig}" data-k="yb-${esc(x.id)}-${x.day}-${mo.m}" style="grid-column:${lo}/${Math.max(lo + 1, hi)};grid-row:${x.lane + 2}" title="${esc(x.title)}, ${dm(x.day)}${run ? ' to ' + dm(x.end) : ''}"><span>${esc(x.title)}</span></button>`;
-      }).join('') + (mo.cy ? `<span class="l-yb o" style="grid-column:${mo.cy.a + mo.shift}/span 7;grid-row:${mo.lanes + 2}">${mo.cy.t}</span>` : '')
+      }).join('') + (mo.cy ? `<span class="l-yb o${late ? ' l' : ''}" style="grid-column:${late ? `${cy - 6}/${cy + 1}` : `${cy}/${cy + 7}`};grid-row:${mo.lanes + 2}">${mo.cy.t}</span>` : '')
         + (mo.some.length && !off ? `<span class="l-ysome" style="grid-row:${mo.lanes + 3}">No day yet: ${mo.some.map((x) => `<button type="button" data-act="dateopen" data-some="${esc(x.id)}" data-k="ys-${esc(x.id)}">${esc(x.t)}</button>`).join('')}</span>` : '');
       return `<div class="l-ym"><b>${fmt(mo.m + '-01', { month: 'short' })}</b><div class="l-yg">${days}${bars}</div></div>`;
     }).join('');
-    return split('year', `<div class="l-row t13-noprint">${btn('dateadd', sym('plus', 18, 2.4) + 'Add a date', { cls: 'l-ghost l-ic', k: 'dateadd' })}</div><div class="l-year" data-scroll="year" tabindex="0" aria-label="The year, day by day">${rows}</div><p class="l-key"><i style="background:#1d3fd8"></i>A day you moved something <i style="background:#fff3cf"></i>Reset week <i style="background:#dfe4f7"></i>Week 13</p>`);
+    // --n: how many lines the year needs (a row of days counts for 1.2), so row.css can fit all twelve months on the screen.
+    const lines = months.reduce((n, mo) => n + 1.2 + mo.lanes + (mo.cy ? 1 : 0) + (mo.some.length && !S.only ? 1 : 0), 0);
+    const names = Array.from({ length: cols }, (_, i) => `<span${byDay && i % 7 === 0 ? ' class="su"' : ''}>${byDay ? T.WEEKDAYS[i % 7].slice(0, 2) : i + 1}</span>`).join('');
+    return split('year', `<div class="l-year${byDay ? ' wd' : ''}" data-scroll="year" tabindex="0" aria-label="The year, day by day" style="--n:${lines.toFixed(1)};--cols:${cols}"><div class="l-yh" aria-hidden="true"><b></b><div class="l-yg">${names}</div></div>${rows}</div><p class="l-key"><i style="background:#1d3fd8"></i>A day you moved something <i style="background:#fff3cf"></i>Reset week <i style="background:#dfe4f7"></i>Week 13</p>`);
   }
   const cycle = () => strip() + split('cycle', calendar(Array.from({ length: 13 }, (_, i) => i), true) + `<div class="l-below">${parts.scoreboard()}${btn('cknumbers', 'What the numbers show', { cls: 'l-ghost t13-noprint' })}</div>`);
   const block = () => strip() + split('block', calendar(R.block(state(), at()).weeks, false));
@@ -197,6 +206,19 @@ export function createRow({ state, save, render, root, page, open, todayKey, new
     if (!now || now === w.t) return;
     if (own && T.sameJob(now, w.t) && !cards().has('tags', R.taskTag(w.day, now))) R.setTag(cards(), R.taskTag(w.day, now), own.crests || []);
     w.t = now;
+  }
+  // Everything the week still holds, for a day with room or a head without a plan. Shut until it is asked for.
+  function elseBox() {
+    const t = today(), s = state(), here = new Set(T.dayItems(s, t).map((it) => it.w).filter(Boolean)), by = R.goalIndex(cards()), gs = goals();
+    const all = T.tacticsFor(s, T.weekStart(t)), L = all.filter((l) => !l.done || l.x === t || here.has(l.id)), rooms = L.filter((l) => !l.done && !here.has(l.id)).map((l) => T.hasRoom(s, l.id, t));
+    const row = (l) => {
+      const ids = R.lineCrests(s, cards(), by, l.id), col = crestsOf(ids)[0]?.c || gs.find((g) => g.id === l.g)?.col || GREY;
+      const end = l.done ? '' : here.has(l.id) ? '<small>On today</small>' : T.hasRoom(s, l.id, t) ? btn('lrpull', `${sym('plus', 16, 2.4)}Today`, { v: l.id, cls: 'l-txb', more: `aria-label="Put on today’s list: ${esc(l.t)}"` }) : '';
+      return `<div class="l-wline${l.done ? ' done' : ''}" style="--c:${col}"><div class="l-ln">${btn('pwring', RING, { v: l.id, cls: 'l-rb', k: 'el-' + l.id, more: `aria-pressed="${l.done}" aria-label="Done: ${esc(l.t)}"` })}<span class="l-wt">${esc(l.t)}${l.day && l.day !== t && !l.done ? ` <small>${fmt(l.day, { weekday: 'short' })}</small>` : ''}</span><span class="l-wtag">${wear(ids, 20)}${end}</span></div></div>`;
+    };
+    const tiers = T.LEVELS.map((name, i) => { const M = L.filter((l) => l.l === i + 1); return M.length ? `<section class="l-tier t${i + 1}"><header><h2>${name}</h2></header>${M.map(row).join('')}</section>` : ''; }).join('');
+    const say = !all.length ? 'Nothing is written for this week yet.' : !L.some((l) => !l.done) ? 'Everything of this week is done.' : rooms.length && !rooms.some(Boolean) ? 'Today’s list is full. You can still do these and tick them here.' : '';
+    return `<div class="l-else">${btn('lrelse', `What else can I do?${sym('down', 18, 2.4)}`, { cls: `l-more2${S.else ? ' on' : ''}`, more: `aria-expanded="${S.else}"` })}${S.else ? `${say ? `<p class="l-mut">${say}</p>` : ''}${tiers}${btn('lrtab', 'Plan the week', { v: 'week', cls: 'l-txb', k: 'else-week' })}` : ''}</div>`;
   }
   let pressing = false, pressN = 0;
   const lineEvents = {
@@ -234,9 +256,9 @@ export function createRow({ state, save, render, root, page, open, todayKey, new
     };
     const fixed = duty.filter((d) => d.kind !== 'prep'), prep = duty.filter((d) => d.kind === 'prep'), wrote = entriesOn(key), carry = live ? T.carryOver(s, t) : null;
     const main = `${live ? parts.restart() + parts.check(true) : ''}<div class="l-col">${carry ? `<button type="button" class="t13-carry" data-act="carry">Carry over: ${esc(carry.t)}</button>` : ''}${(key < t ? items.map(line).join('') : `<div class="l-plan">${items.map(line).join('')}</div>`) || '<p>Nothing was written.</p>'}
-        ${live && !gs.length ? `<p class="l-mut">Choose your goals so finished items count.</p>${btn('lrtab', 'Add your goals', { v: 'goals', cls: 'l-big', k: 'day-goals' })}` : ''}</div>
+        ${live && !gs.length ? `<p class="l-mut">Choose your goals so finished items count.</p>${btn('lrtab', 'Add your goals', { v: 'goals', cls: 'l-big', k: 'day-goals' })}` : ''}${live ? elseBox() : ''}</div>
       ${acts ? `<div><h3>What moves your goals</h3>${acts}</div>` : ''}${small ? `<div><h3>Small habits</h3>${small}</div>` : ''}
-      ${fixed.length + prep.length ? `<div><h3 class="l-under">On the calendar</h3>${[...fixed, ...prep].map((d) => `<div class="l-li"><span>${d.time ? `<b>${d.time}</b> ` : ''}${esc(d.title)}${d.of ? ` <small>for ${esc(d.of)}</small>` : ''}</span>${d.kind === 'prep' ? '' : tagBtn(R.dutyTag(d), d.title, R.dutyCrests(cards(), d))}</div>`).join('')}</div>` : ''}
+      ${fixed.length + prep.length ? `<div><h3 class="l-under">On the calendar</h3>${[...fixed, ...prep].map((d) => `<div class="l-li">${((words2) => (d.id ? `<button type="button" class="l-lib" data-act="dateopen" data-id="${esc(d.id)}" data-occ="${d.orig}" data-k="li-${esc(d.id)}-${d.orig}${d.kind === 'prep' ? esc(d.title) : ''}">${words2}</button>` : `<span>${words2}</span>`))(`${d.time ? `<b>${d.time}</b> ` : ''}${esc(d.title)}${d.of ? ` <small>for ${esc(d.of)}</small>` : ''}`)}${d.kind === 'prep' ? '' : tagBtn(R.dutyTag(d), d.title, R.dutyCrests(cards(), d))}</div>`).join('')}</div>` : ''}
       ${live ? parts.check(false) : `<div>${btn('lrtab', 'Back to today', { v: 'day', k: 'back-today' })}</div>`}`;
     // Everything that is not for doing now waits here, so the page opens light.
     const side = () => `<div class="l-row l-days">${btn('lrmove', 'Day before', { v: -1 })}${btn('lrmove', 'Day after', { v: 1 })}</div>
@@ -413,6 +435,7 @@ export function createRow({ state, save, render, root, page, open, todayKey, new
       root().querySelector(`[data-k="lrtab-${v}"]`)?.focus({ preventScroll: true });
     },
     // A day anywhere in the plan opens its week, with that day chosen. From there it opens on its own page.
+    lryby: (el) => { yearBy = el.dataset.v === 'date' ? 'date' : 'day'; try { localStorage.setItem(BYKEY, yearBy); } catch { /* until the app is closed */ } },
     lrday: (el) => { show('week'); setAt(el.dataset.v); return 'top'; },
     lrweek: (el) => { const k = el.dataset.v; show('week'); S.at = T.weekStart(today()) === k ? '' : k; return 'top'; },
     lropen: (el) => { const k = el.dataset.v; show('day', { day: k === today() ? '' : k }); return 'top'; },
@@ -420,7 +443,8 @@ export function createRow({ state, save, render, root, page, open, todayKey, new
       const n = +el.dataset.v, k = Math.abs(n) === 28 ? T.addDays(R.block(state(), at()).from, n) : T.addDays(at(), n); weekPage.leave();
       if (!plan()) S.day = k === today() ? '' : k; else if (Math.abs(n) === 7 && T.weekStart(k) === T.weekStart(today())) S.at = ''; else setAt(k);
     },
-    lrmore: () => { S.more = !S.more; },
+    lrmore: () => { S.more = !S.more; }, lrelse: () => { S.else = !S.else; },
+    lrpull: (el) => { if (!T.giveDay(state(), el.dataset.v, today(), today(), Date.now())) toast('Today’s list is full.'); save(); },
     lrwriteline: (el) => { box3(el.dataset.i)?.querySelector('textarea').focus(); return false; },
     lronly: (el) => { const v = el.dataset.v; S.only = v === 'all' || S.only === v ? '' : v; },
     lrlift: () => { S.lift = !S.lift; if (S.lift) setTimeout(() => root().querySelector('.l-lift')?.scrollIntoView({ block: 'nearest' })); },

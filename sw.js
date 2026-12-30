@@ -1,6 +1,6 @@
 // BUILD is made from the files in ASSETS: `node tests/stamp.mjs` before each release, or tests/assets.test.mjs fails.
 // The app opens from this copy without asking the network, so a release with an old BUILD would never reach anyone.
-const BUILD = 'b6dea1117a';
+const BUILD = 'ce670e5379';
 const CACHE = 'habits-v28-' + BUILD;
 const ASSETS = ['./index.html', './manifest.json', './icon.svg', './thirteen.js', './thirteen-core.js', './help.js', './sync-merge.js', './thirteen.css', './check.js', './check-core.js', './check.css', './week.js', './week-core.js',
   './ui.js', './speech.js', './store.js', './cards.js', './journal-core.js', './journal.js', './crests.js', './tags.js', './row-core.js', './row.js', './weekpage.js', './dates.js', './life.js', './life-core.js', './space.css', './row.css', './life.css'];

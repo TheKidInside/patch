@@ -4,7 +4,7 @@
 //          years:{'YYYY':{t,u}},
 //          tactics:{id:{w:sunday,t,g,u,gone, l:2|3,o:owner,c:[crests],d:day given,x:day ticked on its own}} (the week's lines, bare minimum when there is no l),
 //          drives:{'goal~day':{n,u}}, marks:{'goal~day':{v,u,gone}},
-//          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],until,end,time,prep:[{t,n}],ex:{original:''|movedTo}}},
+//          duties:{id:{title,date,u,gone, kind,area,repeat,on:[0-6],from,until,end,time,prep:[{t,n}],ex:{original:''|movedTo}}},
 //          checks:{'YYYY-MM-DD':{s,n,ok,fix,j,ga,gr,u}} (the nightly check, see check-core.js),
 //          resets:{sunday:{glad,v,her,ex,q,d,u}} (Sunday's reset, see week-core.js),
 //          levels:{id:{w:sunday,r:row,l:1|2|3,t,o:owner,u,gone}} (the old week table: only read, by foldLevels),
@@ -173,12 +173,14 @@ const touch = (state, id, patch, now) => {
   for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === '' && k !== 'g' && k !== 't') delete next[k];
   state.tactics[id] = next;
 };
+const freeLine = (items, t) => items.findIndex((it, n) => !it.t.trim() && (n || levelOf(t) === 1));
+export const hasRoom = (state, id, key) => freeLine(dayItems(state, key), state.tactics[id]) >= 0;
 // Puts a week's line on the first empty line of a day. Only the bare minimum may become the must-do. False when there is no room.
 export function pullTactic(state, id, key, now) {
   const items = dayItems(state, key), t = state.tactics[id];
   if (!t || t.gone) return false;
   if (items.some((it) => it.w === id)) return true;
-  const i = items.findIndex((it, n) => !it.t.trim() && (n || levelOf(t) === 1));
+  const i = freeLine(items, t);
   if (i < 0) return false;
   setItem(state, key, i, { t: t.t, g: t.g, w: id, done: false }, now);
   return true;
@@ -317,12 +319,14 @@ export const AREAS = {
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WEEKLY = ['weekdays', 'week', 'week2', 'week4'];
-const MAX_EXCEPTIONS = 60;
+// More than a year of weekdays. Past this the oldest go, and those rounds would show on their usual day again.
+const MAX_EXCEPTIONS = 400;
 
 // The start date of every round of a duty that falls from..to.
 export function occurrences(d, from, to) {
   const last = d.until && d.until < to ? d.until : to, out = [];
-  const keep = (key) => { if (key >= d.date && key >= from && key <= last) out.push(key); };
+  // `from`: the days still count from d.date, but nothing shows before this one (the later half of a rule cut in two).
+  const keep = (key) => { if (key >= d.date && key >= (d.from || '') && key >= from && key <= last) out.push(key); };
   const days = { weekdays: 1, week: 7, week2: 14, week4: 28 }[d.repeat];
   if ((days === 7 || days === 14) && d.on?.length) {
     // Chosen weekdays. "Every 2 weeks" counts whole Sunday weeks from the week of the first date.
@@ -364,6 +368,83 @@ export function setOccurrence(state, id, orig, to, now) {
   const next = { ...prev, u: Math.max(now, prev.u + 1) };
   if (Object.keys(ex).length) next.ex = ex; else delete next.ex;
   state.duties[id] = next;
+  return prev;
+}
+// A repeating duty the way one of its rounds shows it: on that day, and just as long.
+export function roundOf(d, orig) {
+  const date = d.ex?.[orig] || orig;
+  return { ...d, date, ...(d.end ? { end: addDays(date, diffDays(d.date, d.end)) } : {}) };
+}
+const ruleOf = (d) => [d.repeat || '', d.repeat === 'week' || d.repeat === 'week2' ? [...(d.on || [])].sort().join('') : ''].join();
+const exPart = (d, ok) => { const list = Object.entries(d.ex || {}).filter(([k]) => ok(k)); return list.length ? Object.fromEntries(list) : undefined; };
+// Changes one round only: it leaves the rule and becomes a date of its own, `made`. Returns the rule as it was, for undo.
+export function changeOne(state, id, orig, next, made, now) {
+  const prev = setOccurrence(state, id, orig, '', now); if (!prev) return null;
+  const { repeat, on, until, from, ex, gone, ...own } = next;
+  state.duties[made] = cleanDuty({ ...own, u: now });
+  return prev;
+}
+// Rounds that come later in the rule but were moved so that they show before this one: they belong to what is behind it.
+const staying = (d, orig) => rounds(d, '2000-01-01', addDays(roundOf(d, orig).date, -1)).map((r) => r.orig).filter((k) => k > orig).sort();
+// Ends a repeating duty before one of its rounds. With no round before it, there is nothing to keep: null.
+function endBefore(d, orig) {
+  const stay = staying(d, orig);
+  if (!stay.length && !occurrences(d, d.date, addDays(orig, -1)).length) return null;
+  const { ex, ...rest } = d, early = exPart(d, (k) => k < orig || stay.includes(k)) || {};
+  // To keep those, the rule runs on to the last of them, with the rounds between taken out.
+  if (stay.length) for (const k of occurrences(d, orig, stay.at(-1))) if (!stay.includes(k)) early[k] = '';
+  return { ...rest, until: stay.at(-1) || (d.until && d.until < orig ? d.until : addDays(orig, -1)), ...(Object.keys(early).length ? { ex: early } : {}) };
+}
+// Can the rule go on from a round's new day? Not on a day it already has, not every weekday, not back past the round before,
+// and with chosen weekdays not past another one of them: that one would be lost, or come twice.
+export function canShift(d, orig, next) {
+  if (next.date === roundOf(d, orig).date || !next.repeat || ruleOf(d) !== ruleOf(next)) return true;
+  if (d.repeat === 'weekdays' || occurrences(d, next.date, addDays(orig, -1)).length) return false;
+  return !d.on?.length || (weekStart(next.date) === weekStart(orig) && (next.date === orig || !d.on.includes(dateOf(next.date).getDay()))
+    && d.on.every((n) => n === dateOf(orig).getDay() || (n < dateOf(orig).getDay()) === (n < dateOf(next.date).getDay())));
+}
+// Changes a round and all after it. The ones before stay as they were, so the rule is cut in two; `next` is what the round should be.
+// Returns { prev, made }: made is '' when it was the first round and the record itself could change.
+export function changeRest(state, id, orig, next, newId, now) {
+  const prev = state.duties[id]; if (!prev || prev.gone || !prev.repeat || !canShift(prev, orig, next)) return null;
+  const moved = next.date !== roundOf(prev, orig).date, sameRule = ruleOf(prev) === ruleOf(next), start = moved || !next.repeat ? next.date : orig;
+  const { ex, from, gone, ...rec } = next, span = next.end ? diffDays(next.date, next.end) : 0, wd = (k) => dateOf(k).getDay();
+  // Wednesday's round on a Thursday: from now on the rule says Thursday.
+  if (moved && sameRule && rec.on?.length) rec.on = [...new Set(rec.on.map((n) => (n === wd(orig) ? wd(start) : n)))];
+  // What was skipped or moved later on stays so, and shifts along with the rule.
+  // By weekday when days were chosen, else the third round stays the third round.
+  let to = (k) => k; const shift = diffDays(orig, start), sameUntil = rec.until && rec.until === prev.until;
+  if (moved && sameRule && rec.on?.length) {
+    to = (k) => (wd(k) === wd(orig) ? addDays(k, shift) : k);
+    // It ends on the same round as before, wherever that one is now.
+    if (sameUntil) rec.until = to(occurrences(prev, orig, prev.until).at(-1) || orig);
+  } else if (moved && sameRule) {
+    const far = Object.keys(prev.ex || {}).concat(prev.until || orig).sort().pop(), old = occurrences(prev, orig, far), fresh = occurrences({ ...rec, date: start, until: '' }, start, addDays(far, Math.abs(shift) + 800));
+    to = (k) => fresh[old.indexOf(k)];
+    if (sameUntil) rec.until = fresh[occurrences(prev, orig, prev.until).length - 1] || start;
+  }
+  if (rec.until && rec.until < start) rec.until = start;
+  rec.date = start;
+  // With a new repeat, only for the days that the new one has as well. What stays with the first half is taken out of this one.
+  const stay = staying(prev, orig), old = { ...exPart(prev, (k) => k > orig || (k === orig && !moved)), ...Object.fromEntries(stay.map((k) => [k, ''])) };
+  const later = Object.entries(old).map(([k, v]) => [to(k), v]).filter(([k]) => k && (sameRule || occurrences(rec, k, k).length));
+  if (later.length) rec.ex = Object.fromEntries(later);
+  // The 31st seen in February is the 28th. Counting on from there would lose the 31st, so the count keeps its old beginning.
+  if (!moved && sameRule) {
+    const end = addDays(start, 1500), days = (d) => occurrences({ ...d, until: '' }, start, end).join();
+    if (days(rec) !== days(prev)) { rec.date = prev.date; rec.from = orig; }
+  }
+  if (span) rec.end = addDays(rec.date, span); else delete rec.end;
+  const early = endBefore(prev, orig), key = early ? newId() : id, u = Math.max(now, prev.u + 1);
+  if (early) state.duties[id] = { ...early, u };
+  state.duties[key] = cleanDuty({ ...rec, u });
+  return { prev, made: early ? key : '' };
+}
+// Takes a round and all after it away. Returns the record as it was, for undo.
+export function removeRest(state, id, orig, now) {
+  const prev = state.duties[id]; if (!prev || prev.gone || !prev.repeat) return null;
+  const early = endBefore(prev, orig); if (!early) return removeRecord(state, 'duties', id, now);
+  state.duties[id] = { ...early, u: Math.max(now, prev.u + 1) };
   return prev;
 }
 // A removal is a flag with a newer time, so undo is the old record with a newer time still.
@@ -504,6 +585,7 @@ function cleanDuty(d) {
   return {
     title: text(d.title, 60), date: d.date, u: num(d.u),
     ...(Object.hasOwn(KINDS, d.kind) && d.kind !== 'event' ? { kind: d.kind } : {}),
+    ...(repeat && isDate(d.from) && d.from > d.date ? { from: d.from } : {}),
     ...(repeat ? { repeat, ...(isDate(d.until) && d.until >= d.date ? { until: d.until } : {}) } : {}),
     ...(typeof d.area === 'string' && Object.hasOwn(AREAS, d.area) ? { area: d.area } : {}),
     ...(on.length ? { on } : {}), ...(ex.length ? { ex: Object.fromEntries(ex) } : {}),

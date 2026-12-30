@@ -172,6 +172,106 @@ test('one round can be skipped or moved, and its preparation follows', () => {
   assert.ok(on().includes('2027-01-12 Club'));
 });
 
+test('one round can be changed alone, or with all after it', () => {
+  const s = T.emptyState(), dates = (id, to = '2027-02-28') => (s.duties[id] && !s.duties[id].gone ? T.rounds(s.duties[id], '2027-01-01', to).map((r) => r.day).sort() : []);
+  const club = { title: 'Club', date: '2027-01-05', repeat: 'week', time: '19:00', ex: { '2027-01-19': '', '2027-02-02': '2027-02-03' }, u: 1 };
+  s.duties.a = club;
+  assert.equal(T.changeOne(s, 'a', '2027-01-12', { ...T.roundOf(club, '2027-01-12'), title: 'Quiz' }, 'one', 5), club);
+  assert.deepEqual(s.duties.one, { title: 'Quiz', date: '2027-01-12', time: '19:00', u: 5 });
+  assert.deepEqual(dates('a'), ['2027-01-05', '2027-01-26', '2027-02-03', '2027-02-09', '2027-02-16', '2027-02-23']);
+  // from the 26th on it is Wednesday: what was skipped or moved later stays so
+  s.duties.a = club;
+  assert.deepEqual(T.changeRest(s, 'a', '2027-01-12', { ...T.roundOf(club, '2027-01-12'), date: '2027-01-13' }, () => 'b', 5), { prev: club, made: 'b' });
+  assert.deepEqual(dates('a'), ['2027-01-05']);
+  assert.deepEqual(dates('b'), ['2027-01-13', '2027-01-27', '2027-02-03', '2027-02-10', '2027-02-17', '2027-02-24']);
+  // chosen weekdays: only the one that was opened shifts
+  s.duties.c = { title: 'Gym', date: '2027-01-04', repeat: 'week', on: [1, 3], u: 1 };
+  T.changeRest(s, 'c', '2027-01-13', { ...T.roundOf(s.duties.c, '2027-01-13'), date: '2027-01-14' }, () => 'd', 5);
+  assert.deepEqual([dates('c'), dates('d', '2027-01-25')], [['2027-01-04', '2027-01-06', '2027-01-11'], ['2027-01-14', '2027-01-18', '2027-01-21', '2027-01-25']]);
+  // the first round: nothing before it to keep, so the record itself changes
+  s.duties.e = { title: 'Run', date: '2027-01-04', repeat: 'week', u: 1 };
+  assert.equal(T.changeRest(s, 'e', '2027-01-04', { ...s.duties.e, title: 'Walk' }, () => 'f', 5).made, '');
+  assert.ok(s.duties.e.title === 'Walk' && !s.duties.f);
+  // no longer repeating from here on
+  T.changeRest(s, 'e', '2027-01-18', { ...T.roundOf(s.duties.e, '2027-01-18'), repeat: '' }, () => 'g', 6);
+  assert.deepEqual([dates('e'), dates('g')], [['2027-01-04', '2027-01-11'], ['2027-01-18']]);
+});
+
+test('a new day from here on keeps every other round where it was', () => {
+  const go = (d, orig, date, more) => { const s = T.emptyState(); s.duties.a = { title: 'x', u: 1, ...d }; const r = T.changeRest(s, 'a', orig, { ...T.roundOf(s.duties.a, orig), date, ...more }, () => 'b', 5); return r && T.duties(s, '2027-01-01', '2027-06-30').filter((x) => x.id).map((x) => x.date).join(' ').replaceAll('2027-', ''); };
+  const mw = { date: '2027-01-04', repeat: 'week', on: [1, 3], until: '2027-01-25' };
+  assert.equal(go({ ...mw, ex: { '2027-01-18': '' } }, '2027-01-06', '2027-01-07'), '01-04 01-07 01-11 01-14 01-21 01-25');
+  assert.equal(go(mw, '2027-01-13', '2027-01-12'), '01-04 01-06 01-11 01-12 01-18 01-19 01-25');
+  assert.equal(go({ date: '2027-01-08', repeat: 'week', until: '2027-01-29' }, '2027-01-22', '2027-01-23'), '01-08 01-15 01-23 01-30');
+  assert.equal(go({ date: '2027-01-08', repeat: 'week', until: '2027-01-29' }, '2027-01-22', '2027-01-21'), '01-08 01-15 01-21 01-28');
+  // the first Monday becomes the second Tuesday; April's was skipped and stays so
+  assert.equal(go({ date: '2027-01-04', repeat: 'monthday', until: '2027-05-31', ex: { '2027-04-05': '' } }, '2027-02-01', '2027-02-09'), '01-04 02-09 03-09 05-11');
+  // days the rule cannot go on from
+  for (const [d, orig, date] of [[mw, '2027-01-13', '2027-01-11'], [{ ...mw, on: [1, 3, 5] }, '2027-01-06', '2027-01-08'], [mw, '2027-01-06', '2027-01-14'], [{ date: '2027-01-04', repeat: 'weekdays' }, '2027-01-06', '2027-01-09'], [{ date: '2027-01-08', repeat: 'week' }, '2027-01-22', '2027-01-14']]) assert.equal(go(d, orig, date), null);
+  // another device ended it earlier: it is not made longer again
+  const s = T.emptyState(); s.duties.a = { title: 'x', date: '2027-01-01', repeat: 'week', until: '2027-01-07', u: 1 }; T.removeRest(s, 'a', '2027-01-22', 5); assert.equal(s.duties.a.until, '2027-01-07');
+});
+
+test('a new repeat from here on keeps what was changed alone later', () => {
+  const s = T.emptyState(), seen = () => T.duties(s, '2027-01-01', '2027-02-10').filter((x) => x.id).map((x) => x.date.slice(5) + x.title).sort().join(' ');
+  s.duties.a = { title: 'x', date: '2027-01-05', repeat: 'week', on: [2], u: 1 };
+  T.changeOne(s, 'a', '2027-01-19', { ...T.roundOf(s.duties.a, '2027-01-19'), title: 'y' }, 'one', 2);
+  T.setOccurrence(s, 'a', '2027-01-26', '', 3); T.setOccurrence(s, 'a', '2027-02-02', '2027-02-03', 4);
+  T.changeRest(s, 'a', '2027-01-12', { ...T.roundOf(s.duties.a, '2027-01-12'), on: [2, 4] }, () => 'b', 5);
+  assert.equal(seen(), '01-05x 01-12x 01-14x 01-19y 01-21x 01-28x 02-03x 02-04x 02-09x');
+});
+
+test('a rule with chosen weekdays ends on the same round after a move, and never jumps past the next day', () => {
+  const s = T.emptyState(); s.duties.a = { title: 'x', date: '2027-01-04', repeat: 'week', on: [1, 5], until: '2027-01-28', u: 1 };
+  T.changeRest(s, 'a', '2027-01-15', { ...T.roundOf(s.duties.a, '2027-01-15'), date: '2027-01-14' }, () => 'b', 5);
+  assert.deepEqual(T.rounds(s.duties.b, '2027-01-01', '2027-12-31').map((r) => r.day), ['2027-01-14', '2027-01-18', '2027-01-21', '2027-01-25']);
+  const d = { title: 'x', date: '2027-01-04', repeat: 'week', on: [1, 3, 5], u: 1 };
+  assert.equal(T.canShift(d, '2027-01-11', { ...d, date: '2027-01-14' }), false);
+  assert.equal(T.canShift(d, '2027-01-11', { ...d, date: '2027-01-12' }), true);
+  assert.equal(T.canShift({ ...d, date: '2027-01-06' }, '2027-01-06', { ...d, date: '2027-01-03' }), false);
+});
+
+test('what shows before a round stays when that round and all after it go or change', () => {
+  const days = (s) => T.duties(s, '2027-01-01', '2027-02-28').filter((x) => x.id).map((x) => x.date.slice(5) + x.title).sort().join(' ');
+  const fresh = (ex) => { const s = T.emptyState(); s.duties.a = { title: 'x', date: '2027-01-05', repeat: 'week', until: '2027-02-09', ex, u: 1 }; return s; };
+  let s = fresh({ '2027-01-26': '2027-01-11' }); T.removeRest(s, 'a', '2027-01-19', 5); assert.equal(days(s), '01-05x 01-11x 01-12x');
+  s = fresh({ '2027-01-19': '2027-01-28' }); T.removeRest(s, 'a', '2027-01-19', 5); assert.equal(days(s), '01-05x 01-12x 01-26x');
+  s = fresh({ '2027-01-26': '2027-01-04' }); T.removeRest(s, 'a', '2027-01-05', 5); assert.equal(days(s), '01-04x');
+  s = fresh({ '2027-01-26': '2027-01-11' }); T.changeRest(s, 'a', '2027-01-19', { ...T.roundOf(s.duties.a, '2027-01-19'), title: 'y' }, () => 'b', 5);
+  assert.equal(days(s), '01-05x 01-11x 01-12x 01-19y 02-02y 02-09y');
+});
+
+test('a year of single changes to an everyday rule is kept', () => {
+  const s = T.emptyState(); s.duties.a = { title: 'x', date: '2027-01-04', repeat: 'weekdays', u: 1 };
+  const all = T.occurrences(s.duties.a, '2027-01-04', '2027-12-31'); for (const k of all) T.setOccurrence(s, 'a', k, '', 2);
+  assert.deepEqual(T.rounds(T.clean(s).duties.a, '2027-01-01', '2027-12-31'), []);
+});
+
+test('taking away a round and all after it keeps the ones before', () => {
+  const s = T.emptyState(); s.duties.a = { title: 'Club', date: '2027-01-05', repeat: 'week', u: 1 }; const was = s.duties.a;
+  assert.equal(T.removeRest(s, 'a', '2027-01-19', 5), was);
+  assert.deepEqual(T.rounds(s.duties.a, '2027-01-01', '2027-12-31').map((r) => r.day), ['2027-01-05', '2027-01-12']);
+  T.removeRest(s, 'a', '2027-01-05', 6); assert.ok(s.duties.a.gone);
+});
+
+test('cutting any rule in two loses no day and adds none', () => {
+  let seed = 7; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let i = 0; i < 1500; i++) {
+    const date = T.addDays('2027-01-01', rnd(400)), repeat = Object.keys(T.REPEATS)[1 + rnd(7)], s = T.emptyState();
+    const d = { title: 'x', date, repeat, ...(rnd(2) && /^week2?$/.test(repeat) ? { on: [...new Set([rnd(7), rnd(7), rnd(7)])].sort() } : {}), ...(rnd(3) ? {} : { until: T.addDays(date, 40 + rnd(900)) }), ...(rnd(3) ? {} : { end: T.addDays(date, 1 + rnd(3)) }), u: 1 };
+    const all = T.occurrences(d, date, '2032-12-31'); if (all.length < 3) continue;
+    d.ex = { [all[rnd(Math.min(all.length, 9))]]: '', [all[rnd(Math.min(all.length, 9))]]: T.addDays(all[1], 2) };
+    s.duties.a = T.clean({ duties: { a: d } }).duties.a;
+    const seen = () => T.duties(s, '2027-01-01', '2032-06-30').filter((x) => x.id).map((x) => x.date).sort().join(), before = seen(), pick = T.rounds(s.duties.a, date, '2032-12-31')[rnd(8)] || { orig: all[0] };
+    let n = 0; const cut = (id, orig) => T.changeRest(s, id, orig, { ...T.roundOf(s.duties[id], orig), title: 'y' }, () => 'n' + ++n, 2 + n);
+    const { made } = cut('a', pick.orig); s.duties = T.clean(s).duties;
+    assert.equal(seen(), before, JSON.stringify([d, pick]));
+    // and cut once more, further on
+    const id = made || 'a', next = T.rounds(s.duties[id], date, '2032-12-31')[3]; if (!next) continue;
+    cut(id, next.orig); s.duties = T.clean(s).duties; assert.equal(seen(), before, 'twice ' + JSON.stringify([d, pick, next]));
+  }
+});
+
 test('new duty fields are kept, bad ones dropped, and old records load unchanged', () => {
   const full = { title: 'Club', date: '2027-01-05', u: 3, repeat: 'week2', area: 'faith', on: [2, 4], ex: { '2027-01-05': '', '2027-01-07': '2027-01-09' } };
   const bad = { title: 'x', date: '2027-01-09', u: 1, area: 'toString', on: [9, 'a'], ex: { nope: '', '2027-01-09': 5 } };
